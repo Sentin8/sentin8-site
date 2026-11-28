@@ -39,7 +39,8 @@ The business value it delivers:
 |---|---|
 | Workflow lifecycle | Create (with idempotency dedupe), list, get, retry, repair (rewind), cancel, resume (decision injection) |
 | Logic definitions | Versioned, per-instance-pinned `LogicVersion` templates with named steps, `next_step` chaining, `on_error` jumps, branch targets |
-| Built-in executors | 8 generic step kinds: basic, http, http_async, manual decision, schedule, wait, initiate (sub-workflow), sequence |
+| Built-in executors | 9 generic step kinds: basic, http, http_async, manual decision, schedule, wait, initiate (sub-workflow), sequence, and `agent_turn` (run one AI agent turn) |
+| Agent composition | A workflow step can run a sub-agent turn, so multi-agent business work is expressed as a durable workflow rather than a second orchestration engine. The turn runs under the **workflow caller's own authority**, and a sub-agent that needs a human pause becomes a resumable workflow wait |
 | Domain steps | Proxy-back to the owning service's internal API (tenant context from the workflow record - never the caller) |
 | WASM hooks | Steps delegate logic to Sentin8:Func modules (import name → proxy-back mapping) |
 | Scheduled resumes | `waiting` workflows with `scheduled_at` are resumed by Sentin8:Cron (≤50 due per call) |
@@ -58,6 +59,8 @@ The business value it delivers:
 | WASM modules | Sentin8:Func (executes them) |
 | Saga orchestration logic | Sentin8:Sys (delegates sagas to Flow) |
 | Event-triggered starts | declared per-vertical in `event_triggers` (Flow's registration declares none today - starts are API-triggered) |
+| The agent loop and its transcript | Sentin8:AI (Flow posts one turn and reads the stop reason; the conversation history lives only in AI, so a retried step cannot fork it) |
+| Agent credentials | the workflow caller's own credential, supplied as a `secrets://` **reference** at create time - Flow exchanges it for a short delegation and never mints or brokers authority on a user's behalf |
 
 ## 3. Business Capabilities
 
@@ -83,6 +86,8 @@ The business value it delivers:
 | Proxy-back | Domain steps call the owner's internal API with the DCR-issued cert-bound M2M token; `ProxyBackRequest.env_id` carries the tenant from the record |
 | Optimistic concurrency | `update_workflow` guarded by `WHERE state = $expected AND updated_at = $last_seen` - concurrent lifecycle verbs cannot clobber each other |
 | Crash recovery | Inline `logic` + `current_step` + step results: a crash mid-run resumes on retry/resume; step-level idempotency dedupes side effects |
+| `agent_turn` step | Opens or reuses a conversation, posts one bounded agent turn, and maps the agent's outcome onto the workflow: `completed` advances; `awaiting_approval` parks the workflow as `waiting` (a human decision resumes it, so the pause survives a restart); `max_turns` and `budget` fail the step because a run that hit a guard did not succeed. A step-level iteration cap may lower the agent policy's limit, never raise it |
+| `agent_turn` authority | The turn executes under the workflow caller's authority, never the Flow service's. A workflow created without a caller credential cannot run the step - it fails naming the reason rather than borrowing an identity, because silently escalating to the service account would be invisible in the audit trail |
 
 ### 3.3 Failure Handling
 

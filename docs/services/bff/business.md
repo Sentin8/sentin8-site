@@ -46,6 +46,7 @@ it. The business value it delivers:
 | Delegation Gateway | Platform-admin RFC 8693 token exchange to a target env (downscoped, cached); customer CIBA delegation (assisted login / decoupled approval) with start/poll/status/send-link |
 | SCIM proxy | Delegated SCIM user management (`/delegate/scim/*`) via the delegator M2M |
 | Subscriptions | SSE `/subscribe` - Bus consumer per session with per-event authorization (user/RBAC filters), heartbeat, subscription mutations; stat rollup push |
+| Agent turn streaming | A running AI turn's progress reaches only the conversation's OWNER: the producer stamps the owner on the event, and an event without one is dropped rather than fanned out - a missing owner is a publisher defect, not permission to broadcast. Each frame carries a `kind` (`delta`, `tool_call`, `approval`, `closed`) so a client can surface a human approval gate before the turn pauses |
 | Chat | WebSocket `/ws` rooms - the only bidirectional tier; session-authenticated upgrade |
 | Session-reaper | Bus subscription (`auth` family) killing cached sessions on `sentin8:auth:session:revoked` - revocations take effect immediately |
 | Service actions | Shield-gated `/bff/action/{action}` registry surface |

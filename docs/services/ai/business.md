@@ -51,7 +51,7 @@ value it delivers:
 | Prompt registry | Versioned, immutable prompts (create, list, get, retire); named-latest resolution; platform-origin vs tenant-origin separation |
 | Inference primitives | Completion, chat (buffered), chat streaming (SSE/ndjson), embeddings - routed over a pluggable provider layer |
 | Provider routing | OpenAI, Anthropic, Ollama Cloud/Hosted, vLLM adapters; primary→fallback chains per prompt; per-tenant provider configuration that takes effect immediately |
-| Provider credentials | Stored as a **reference** in the tenant secret store and decrypted per use under the service's own identity - no key material in the database, in configuration files, or in logs. A tenant onboards a model by writing one secret and one `ai.providers` row |
+| Provider credentials | Stored as a **reference** in the tenant secret store and resolved per use under the service's own identity - no key material in the database, in configuration files, or in logs. A tenant onboards a model by writing one secret and one `ai.providers` row. One platform-wide row is the fallback for every tenant that has not registered its own |
 | Hybrid retrieval | Document ingest (chunk→embed→store), hybrid search (pgvector cosine ∪ keyword index), optional reranker, permission-filtered results |
 | Conversations | Persistent multi-turn conversations with ordered messages, owner-scoped visibility, per-conversation token/cost totals, archival and retention |
 | Agent runtime | Native tool calling in a bounded loop: model → tool → observation → model, with recorded context plan, enumerable stop reasons, and full transcript |
@@ -62,8 +62,16 @@ value it delivers:
 | Token budgets | Env-wide + per-feature monthly token caps; reject/degrade/queue enforcement modes; pre-call gating **per loop iteration** |
 | Safety & moderation | Input, output, **and tool-result** filter chains (baseline prompt-injection rules + tenant-configurable rules); PII deny-list stripping on persisted payloads |
 | Observability | Traces (every inference, attributed to its run), Stat metrics (token/cost/latency/cache), cost rollups and queries, trace retention/archive |
-| Evaluations | Synchronous per-test-case inference with assertion checks; score reporting |
-| Async AI jobs | Embedding, summary, classification, and document-pipeline jobs consumed from the platform Bus (direct consumers, no Func hop); an inbound event can also open an agent turn |
+| Evaluations | Per-test-case inference with metric scoring, model-graded metrics for open-ended output, ordered tool-path metrics, stored baselines, and a promotion gate that refuses a regression or an unevaluated version |
+| Long-term memory | Durable facts extracted from a completed run in the background, retrieved into a later conversation under the same owner and the same residency constraint, bounded by an opt-in policy and a retention window |
+| Data residency | A provider declares the region it serves; an agent policy declares the regions it may use; a request that would cross a forbidden border is refused (a fallback provider is subject to the same rule), and a provider with no declared region cannot satisfy a constrained policy |
+| Cost attribution | Every run's spend is priced from a price book and recorded in a ledger against a billing account carried by the caller's identity; settlement to the billing service is a separate retryable step, so a billing outage loses no charge |
+| Regulatory evidence | An AI-Act-style evidence pack is assembled from live records (purpose, model identity and region, data governance, the enforced human-approval gate and its log, accuracy from evaluations, logging references) rather than authored by hand |
+| Agent interop (A2A) | An external partner can discover a published agent and send it tasks over an HTTP+JSON facade; the task state is a projection of the run (a guard-tripped run is reported as failed, an approval pause as requiring authorisation), and the Agent Card is generated from the agent's real prompt, tools, and policy rather than hand-written |
+| External tool servers (MCP) | A tenant registers an external MCP server once; its tools join the agent catalogue with the same schema validation, permission check, rate limit, PII stripping, and audit as native tools, namespaced per server so two servers may both offer `search` |
+| Turn streaming | A running turn reports iterations to the requesting user as they happen; a paused turn reports the tool awaiting approval before it pauses, and delivery is scoped to the conversation's owner |
+| Distributed tracing | Every inference, tool call, and served request can be exported to an OpenTelemetry collector for cross-service tracing; export is a deployment decision that costs nothing when it is off |
+| Async AI jobs | Embedding, summary, classification, document-pipeline, and **memory-extraction** jobs consumed from the platform Bus (direct consumers, no Func hop); an inbound event can also open an agent turn |
 | Dead-letter queue | Failed-job capture with manual replay (`POST /v1/dlq/{id}/replay`) |
 | Admin surfaces | RFW admin UI pages for prompts, providers, traces, budgets, DLQ, evaluations, tools, agents, policies, and approvals; shared Shield policy admin |
 
@@ -78,6 +86,8 @@ value it delivers:
 | Document blobs and archived history | Sentin8:Storage (chunk text, trace archives, retained conversation history) |
 | Spend analytics | Sentin8:Stat (metric spend) |
 | Identity minting | Sentin8:Auth (AI *requests* per-run agent tokens; it does not issue them itself) |
+| Multi-agent composition | Sentin8:Flow (a workflow step opens a sub-agent turn under the workflow caller's own authority; AI owns the transcript, Flow owns the durable waiting) |
+| Credential custody | Sentin8:Secrets (AI holds a reference and resolves it; it never stores, caches, or logs the material) |
 
 ## 3. Business Capabilities
 

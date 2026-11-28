@@ -1507,9 +1507,72 @@ graph TD
   denied without dispatch; out-of-scope tool denied; `irreversible` tool
   pausing then resuming on approval; `turn_id` replay returning the stored
   message; conversation visibility isolation between two users in one env.
+- `tests/live_provider.rs` (opt-in, real provider): the only layer that
+  answers "does an agent work on this fleet". It spans four layers that are
+  each tested separately and were never tested together - the `ai.providers`
+  row, the `credential_ref` resolution, the adapter's wire shape, and the
+  request the turn loop builds. Gated on `SENTIN8_AI_LIVE_PROVIDER=1` and
+  bounded to 16 `max_tokens`, so a plain `cargo test` stays green and offline.
+  The credential is resolved through the service's own resolver, never by
+  reading the file in the test: re-implementing the `file://`/`env://`/
+  `secrets://` chain would let a ref-format regression pass the test and fail
+  in production.
 - Deliberately not unit-tested: provider HTTP correctness (mocked), Stat
   emission, cron registration (e2e/platform layer), real model quality
   (that is the evaluations surface).
+
+### 9.1 Providing a real model (operator path)
+
+Three pieces make a live agent work; each fails with a different, misleading
+symptom when missing.
+
+1. **The credential.** Store the provider key in a file outside any tracked
+   tree, mode `0600`:
+
+   ```bash
+   mkdir -p <tree>/.run/secrets/ai
+   printf '%s' '<key>' > <tree>/.run/secrets/ai/ollama-cloud.key
+   chmod 600 <tree>/.run/secrets/ai/ollama-cloud.key
+   ```
+
+   A trailing newline is the most common mistake: the resolver returns the
+   bytes verbatim, so the adapter sends `Authorization: Bearer <key>\n` and
+   the provider answers 401 with no useful message. The live test asserts this
+   directly rather than leaving it to a support ticket.
+
+2. **The provider row.** `base_url` is the OpenAI-compatible endpoint (Ollama
+   Cloud: `https://ollama.com`), and `credential_ref` is `file://<abs path>`
+   for a single-host deployment or `secrets://<name>` in production:
+
+   ```sql
+   INSERT INTO ai.providers (provider, base_url, credential_ref, models, status, env_id)
+   VALUES ('ollama', 'https://ollama.com',
+           'file:///<tree>/.run/secrets/ai/ollama-cloud.key',
+           '["deepseek-v4.1-flash"]', 'active',
+           '00000000-0000-0000-0000-000000000002')
+   ON CONFLICT (env_id, provider) DO UPDATE
+     SET base_url = EXCLUDED.base_url,
+         credential_ref = EXCLUDED.credential_ref,
+         models = EXCLUDED.models,
+         status = 'active';
+   ```
+
+   Routes resolve per request with a cache (`provider_routes::resolve`), and
+   the platform env (`sys/ops`) is the fallback for every tenant, so this one
+   row serves the whole fleet until a tenant registers its own.
+
+3. **The agent's three rows.** A prompt pins the model in registry form
+   (`provider/wire-model`), a policy must ALLOW that same string, and an agent
+   binds the two. A mismatch is the "agent exists but every turn 422s" class:
+   the policy check and the route lookup fail differently, and neither message
+   names the disagreement. The live test's assembly check reads all three rows
+   through one join so the disagreement surfaces before a turn is attempted.
+
+`file://` is deliberately preferred over an environment variable for a
+single-host deployment: provider env vars pass through captain's allowlist
+(`catalog.rs`), which is a security boundary that should not be widened for a
+credential. `secrets://` remains the production path (cert-bound
+`sentin8:secrets:secret:read` on the `ai` workload).
 
 ## 10. Open Questions
 

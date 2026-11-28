@@ -304,6 +304,27 @@ sequenceDiagram
 - **The workflow's caller is the authority.** The turn executes under that
   principal's token, so the sub-agent cannot exceed the workflow's own
   authority. There is no workflow-scoped escalation.
+
+  Concretely: the workflow records `caller_sub` and `caller_credential`
+  (a `secrets://` reference, never a token) at create time. At step time flow
+  exchanges that credential at auth's RFC 8693 token-exchange grant for a
+  short-lived delegated token naming the caller as the acting user, then calls
+  `POST /v1/conversations/{id}/turns` with it. AI resolves the HOLDER from
+  `act.sub`, so any record the sub-agent creates belongs to the user.
+
+  **Flow does not broker credentials.** A service-side endpoint able to mint a
+  token naming ANY user would be impersonation-by-machine: no human approves
+  it, no reason is recorded, and it scales to every user in the tenant. This
+  platform already gates impersonation behind a human (actor tokens require a
+  free-text reason, are capped at one hour, and are audited per issue and per
+  use), and a broker would be a second, ungated door to the same authority.
+  Exchanging the caller's OWN credential keeps "a sub-agent cannot exceed the
+  workflow's authority" true by construction rather than by a scope check.
+
+- **A workflow with no caller credential cannot run `agent_turn`.** The step
+  fails with a reason naming the missing credential. Falling back to flow's
+  own identity would be privilege elevation, and it would be invisible in the
+  audit trail - the failure mode this design exists to prevent.
 - **`awaiting_approval` maps to workflow `waiting`.** This is the whole
   reason to compose rather than nest loops: a sub-agent that needs a human
   decision pauses the durable workflow, which already owns waiting/resume

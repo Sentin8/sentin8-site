@@ -30,6 +30,10 @@
     {
       "title": "Certificate-only workload identity",
       "summary": "A workload's only identity is its Acme-issued client certificate. No client secrets, no static API keys, no password files anywhere."
+    },
+    {
+      "title": "AI that cannot exceed its authority",
+      "summary": "Agents run in bounded loops over the same authorization pipeline as every other caller: each tool needs the caller's live permission, an irreversible action pauses for a named human, a provider outside the policy's permitted regions is refused before a token is spent, and every run's cost lands in an attributable ledger. A sub-agent composed into a workflow runs under the workflow caller's own authority, never the service's."
     }
   ],
   "units": [
@@ -206,10 +210,12 @@
       "name": "Sentin8:AI",
       "repo": "sentin8-ai",
       "org": "Sentin8",
-      "summary": "The AI capability layer: embeddings, chat, completions, document ingestion - behind the same authorization pipeline as everything else.",
+      "summary": "The AI capability layer - prompts, inference, retrieval, and autonomous agents - behind the same authorization, residency, and audit pipeline as everything else. Agents run in bounded loops with human approval on irreversible actions, keep long-term memory that honours the same data-residency boundaries as the conversation, attribute every run's cost to a billing account, and expose generated Agent Cards so a partner can call them over A2A.",
       "scopes": [
         "sentin8:ai:embed",
-        "sentin8:ai:chat"
+        "sentin8:ai:chat",
+        "sentin8:ai:agent:run",
+        "sentin8:ai:agent:approve"
       ]
     },
     {
