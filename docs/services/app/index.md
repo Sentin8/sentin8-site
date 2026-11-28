@@ -1,7 +1,11 @@
 ---
-sidebar_position: 16
+sidebar_position: 1
+title: "Sentin8:App - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-app/edit/main/PRODUCT.md
 ---
-
 # Sentin8:App - App Store & Instance Management
 
 Third-party applications: listings, installs, instance management, and
@@ -28,13 +32,4 @@ derive from the app's domain at runtime.
 | Installs | `POST /v1/instances`, `GET /v1/instances` | `sentin8:app:instances:*` |
 | Runtime context | `GET /v1/app/runtime/context` | origin-bound (pre-login) |
 | Admin (RFW) | `/v1/admin/ui/{page}` | Shield admin scopes |
-
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/app/) - the maintainer's README in the consolidated reference section.
 

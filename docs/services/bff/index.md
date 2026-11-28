@@ -1,7 +1,11 @@
 ---
-sidebar_position: 17
+sidebar_position: 1
+title: "Sentin8:BFF - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-bff/edit/main/PRODUCT.md
 ---
-
 # Sentin8:BFF - Backend-for-Frontend & Delegation Gateway
 
 The token guardian: every client-to-backend request flows through the
@@ -30,13 +34,4 @@ and issues delegated tokens for system→env access.
 | Chat | `GET /ws` | session (WebSocket, bidirectional) |
 | Sign-in | session establishment via Auth redirect flows | public |
 | Delegation | `POST /delegate/access-token` | M2M + `sentin8:delegate:read` |
-
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/bff/) - the maintainer's README in the consolidated reference section.
 

@@ -23,7 +23,8 @@ everything else in the platform stores only a reference
   dump or backup must never contain a usable provider key, PAN, PIN, or
   OAuth client secret.
 - **Two access paths, both audited.** Machines resolve values
-  programmatically (with a workload-scoped token); humans reveal for
+  programmatically over their enrolled platform workload certificate;
+  humans reveal for
   inspection - every reveal writes a `reads` audit row. An unaudited
   reveal is the classic secret-store failure.
 - **Zeroize-on-drop plaintext.** Plaintext values live only inside
@@ -122,7 +123,7 @@ Event family `secrets`; metadata-only payloads - values never.
 
 | Persona | What they do with Sentin8:Secrets |
 |---|---|
-| Consuming service (ai, post, openfin8-ca…) | Stores provider credentials by reference; resolves them at call time with a workload-scoped token |
+| Consuming service (ai, post, openfin8-ca…) | Stores provider credentials by reference; resolves them at call time over its enrolled platform workload certificate - no bearer token is minted for the edge |
 | Platform operator | Creates/rotates/disables secrets via the admin UI; reviews the reveal audit trail; runs re-encrypt after key rotation |
 | Compliance/audit | Verifies zero plaintext at rest, zero unaudited reveals, and the never-pruned audit history |
 | Key administrator | Rotates the master key and runs the re-encrypt sweep (resumable, per-row failure isolation) |
@@ -139,7 +140,7 @@ Event family `secrets`; metadata-only payloads - values never.
 | The business relies on… | For |
 |---|---|
 | Sentin8:DB (PostgreSQL) | Secrets/versions/reads/outbox tables (RLS-enforced) |
-| Sentin8:Auth | Bearer verification; workload-scoped M2M tokens; Shield scope-mirror |
+| Sentin8:Auth | Bearer verification for user/delegated callers; the enrolled-workload registry behind certificate-first service access; Shield scope-mirror |
 | Shield (Sentin8:Policy) | `secret:read`/`write`/`admin` gates (live evaluation) |
 | Sentin8:Cron | Daily version-prune + expiry-scan schedules (proxy-back) |
 | Sentin8:Bus | Metadata-only lifecycle events via the local outbox relay |

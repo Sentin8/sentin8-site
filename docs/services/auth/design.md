@@ -420,6 +420,15 @@ session). On token issuance both keys are deleted (single-use).
   encrypted (`secret_cipher` BYTEA / hash); signing keys persisted
   AES-sealed under the master key; **secret references only** - no
   plaintext secrets in any table (credential-theft class, RFC 6819 §4.4).
+  **Key-material encoding invariant**: the in-memory `StoredKey` PEM
+  members (`ec_pem_b64`, `rsa_pem_b64`) are ALWAYS standard-base64 of the
+  PKCS#8 PEM text - the generate, load, and persist paths agree on one
+  alphabet. The OID4VCI signed-metadata inline signer and the OID4VP
+  request-object signer decode these members with the standard engine; a
+  URL-safe mismatch at any mint path silently degrades the signed metadata
+  to the ML-DSA-65 header form (no `jwk` member - the suite's
+  `VCIDecodeSignedCredentialIssuerMetadata` hard-fails) and the verifier
+  request object to `no EC PEM material`.
 - **OIDC claim data (§9a.4)**: the `users` table carries `phone` and the
   postal-address columns (`street_address`, `locality`, `region`,
   `postal_code`, `country`) - written through the admin user surface,
@@ -871,25 +880,56 @@ and free to run; certification fees are waived for this project under
 the OIDF open-source project certification policy. The program covers
 every profile the platform implements except two deliberate exclusions.
 
-### 9a.1 Certification scope (target state)
+### 9a.1 Certification scope (target state - zero gap)
 
-| Profile family | Certifiable profiles | Suite posture |
+The platform certifies EVERY OP-side profile cell the OIDF catalog lists
+for the plan families it ships (backlog OIDF-ALL-1/OIDF-ISO-1). Cell =
+one variant tuple of the suite's plan axes; the battery runs one plan
+per cell over a per-cell certification env (profile-per-env, §9a.2).
+
+| Profile family | Catalog cells (the full matrix) | Suite posture |
 |---|---|---|
-| OIDC Core | Basic OP, Config OP, Dynamic OP | code flow + discovery + DCR; the further response types live in their own certification families (below) |
-| OIDC Logout | RP-Initiated Logout, Back-Channel Logout, Back-Channel + RP-Initiated (joint) | both endpoints implemented + the sid-bound fan-out (§9a.26); Front-Channel Logout is an exclusion |
+| OIDC Core | Basic OP, Config OP, Dynamic OP | code flow + discovery + DCR; the response-type families below carry the other flows |
+| OIDC Logout | RP-Initiated Logout, Back-Channel Logout, Back-Channel + RP-Initiated (joint) | both endpoints + the sid-bound fan-out (§9a.26) |
+| OIDC Front-Channel Logout | Front-Channel Logout OP | `frontchannel_logout_uri` client registration + `frontchannel_logout_supported`/`frontchannel_logout_session_supported` discovery + the logout endpoint's per-client iframe redirects with `iss`/`sid` (§9a.28) - the former exclusion is CLOSED |
 | OIDC Session Management | Session Management OP, Third-Party-Initiated Login OP | `check_session_iframe` + `session_state` + `initiate_login_uri` (§9a.26) |
 | OIDC Response modes | Implicit OP, Hybrid OP, Form-Post OP | fragment + `form_post` channels per certification env (§9a.25) |
-| FAPI 2 | Security Profile OP, Message Signing OP | the platform-default `fapi_2` profile |
-| FAPI 1 | Advanced OP (final) | `fapi_1_advanced` profile |
-| FAPI-CIBA | Poll mode, Ping mode | `bc-authorize` + CIBA grant + ping delivery |
-| OID4VCI | Issuer | wallet credential-issuance surface |
-| OID4VP | Verifier | wallet presentation surface |
+| FAPI 1 Advanced (final) | ALL 8 cells: `client_auth_type` (mtls|private_key_jwt) x `fapi_auth_request_method` (plain|pushed) x `fapi_response_mode` (plain|jarm), restricted to the spec-valid subset (mtls-sender-constraint pairs with its own response mode; the 8-cell matrix the catalog lists) | per-cell env with the matching require_* flag set + the per-cell client (mtls thumbprint or private-key jwks) |
+| FAPI-CIBA | Poll w/ MTLS, Poll w/ Private Key, Ping w/ MTLS, Ping w/ Private Key | `bc-authorize` + both delivery modes, both client-auth families (§9a.14) |
+| FAPI 2 Security Profile (final) | ALL cells: `sender_constrain` (mtls|dpop) x `client_auth_type` (private_key_jwt|mtls) + `openid` (openid_connect|plain_oauth) | per-cell env + client (§9a.22) |
+| FAPI 2 Message Signing (final) | ALL cells (the same axes + JAR/JARM families) | per-cell env + client (§9a.16) |
+
+**The plain_oauth cells' plan-config scope drops `openid`.** The
+suite's FAPI2ProfileBehavior.initializeVariants rejects a plan whose
+variant axis is plain_oauth while `config.client.scope` still carries
+the `openid` scope value (`openid scope cannot be used with
+PLAIN_OAUTH` - an INTERRUPT at the module's variant initialization,
+the plain_oauth cells' first happy-flow round). The conformance
+harness therefore derives the per-cell config scope from the variant:
+the openid_connect cells keep `openid profile email phone address
+offline_access` (the suite's isOpenId - the id_token mandate - reads
+the SCOPE value, not the variant axis), and the plain_oauth cells send
+`profile email phone address offline_access`. The REGISTERED client
+scope (the seed's dcr body) stays unchanged for both - the AS accepts
+a narrower request under a wider registration, and one scope body per
+cell keeps the registration surface simple. No id_token is minted on
+the plain_oauth cells and no suite check demands one (the OIDC
+variants' id_token requirements ride the openid scope they keep).
+| OID4VCI Issuer (1.0 Final + HAIP) | the full matrix over BOTH credential formats the VCI1FinalCredentialFormat axis carries (sd_jwt_vc + mdoc): `vci_authorization_code_flow_variant` (wallet_initiated | issuer_initiated) x `vci_credential_offer_variant` (by_value | by_reference, wallet-plan axis) | the credential-offer landing resolves BOTH offer forms (§9a.19 addendum); the mdoc format rides the same surfaces - the issuer metadata, credential, deferred, notification + nonce planes are format-generic, the `mso_mdoc` configurations mint through the §9a.29 engine (§9a.19x) |
+| OID4VCI Wallet (HAIP) | the full matrix over BOTH credential formats (sd_jwt_vc + mdoc): wallet_initiated, issuer_initiated by_value, issuer_initiated by_reference (the WALLET-role plans over our issuer) | the `oid4vci-1_0-wallet-haip-test-plan` runs in the battery (§9a.19); the mdoc cells consume the suite-minted IssuerSigned via `CreateMdocCredentialForVCI` under the suite's IACA anchor (§9a.19x) |
+| OID4VP + HAIP (verifier) | Wallet sd_jwt_vc direct_post.jwt, Wallet sd_jwt_vc dc_api.jwt, Wallet iso_mdl direct_post.jwt, Wallet iso_mdl dc_api.jwt, Verifier sd_jwt_vc direct_post.jwt, Verifier iso_mdl direct_post.jwt | the verifier accepts BOTH response modes (direct_post(.jwt) + the DC API presentation channel) and BOTH credential formats (sd_jwt_vc + iso_mdl/mso_mdoc) on the WALLET-role plans (§9a.27); the HAIP VERIFIER plan drives both formats - the iso_mdl verifier cell rides the suite's self-minted DeviceResponse (the suite's own pre-provisioned doc store: mDL/PhotoID/EU-PID) with the VICAL checks skipping clean when no VICAL is configured (the OIDF-VPERMDL-1 seat, §9a.27) |
 | Identity Assurance (eKYC-IDA) | OP | `claims`/`verified_claims` at authorize |
 
 **Deliberate exclusions (design decisions, never to be reintroduced):**
-
-- **Front-Channel Logout** - third-party iframes are a tracking surface
-  and silent-failure mode; logout signaling is back-channel only.
+NONE at the certification-scope level - the former Front-Channel Logout
+exclusion is closed by §9a.28, the iso_mdl exclusion by OIDF-ISO-1, and
+the VCI HAIP mdoc-format battery seats by OIDF-VCIMDOC-1 (§9a.19x).
+Jurisdiction overlays (UK-OB, AU-CDR, BR-OB/OF/OPIN, KSA, CBUAE,
+ConnectID AU) and the RP-side plans are OUT of platform scope by
+product decision: they repack the same plan families with
+jurisdiction-specific client configs (the underlying plans are the
+ones we certify); the RP-role certification belongs to relying parties,
+not the OP/issuer/verifier platform.
 
 **Profile-scoped response types (§9a.25).** The standard platform
 profile still serves `response_types_supported: ["code"]` only (the
@@ -971,6 +1011,47 @@ graph TD
    password per env, seeded through the platform API only (no direct
    SQL). The legacy single-env form (env `cert`, alias `sentin8-local`,
    flat seed-out) remains the DEFAULT for the standard family.
+2c. **Rig issuance mode (RIGMODE-3) - the rig selects the issuer, never
+   the domain.** `SENTIN8_DOMAIN` comes from the tree `.env` like every
+   other variable. This is deliberate: the domain scopes the CA
+   hierarchy, the enrolled hostnames, and every issued leaf, so running
+   against a different domain is a fleet RESET (wipe, re-mint, restart)
+   - never an override layered on a live configuration. `make
+   start-conformance` refuses to boot if the rig override file carries
+   `SENTIN8_DOMAIN`.
+   What the rig does select is the certificate issuer, because that is a
+   policy choice a test run legitimately changes without touching
+   identity:
+   - `internal` (`make conformance-acme-internal`) - the platform CA
+     signs everything and the upstream client is never constructed. The
+     fully offline rig: no internet, no public-CA quota.
+   - `upstream` (`make conformance-acme-upstream`, with
+     `CONFORMANCE_ACME_UPSTREAM_URL`) - hostnames ENROLLED as `external`
+     relay to that CA (acme DESIGN §4.1/§4.1b); the platform plane stays
+     on the platform CA. The LE-signed leaves verify in every consumer
+     (workspace reqwest runs native roots; the suite JVM trusts ISRG
+     Root X1; the harness runs TLS-verification-off for the rig stack)
+     with the platform CA additionally trusted everywhere.
+   The selection rides ONE override block (`conformance/domain.env`,
+   exported AFTER the `.env` source line so it wins - a source line
+   assigns unconditionally) carrying only the issuer vars: the
+   force-internal flag, the upstream directory, the contact, and the
+   proxy :80 port. A mode change forces a full fleet restart (leaf
+   caches are hostname-scoped and source-filtered). The seed, harness,
+   and compose derive the tenant hosts from `SENTIN8_DOMAIN` (the
+   compose `extra_hosts` entries carry the CURRENT suffix only -
+   generated from the family table, no per-suffix hardcode).
+   **Ingress reachability:** the `internal` mode needs no inbound path.
+   The `upstream` mode REQUIRES internet-level inbound reachability on
+   port 80 (and 443 for the TLS flows), because the upstream CA's
+   http-01 validator connects from outside. On a WSL2 dev box the
+   internet path ends at the Windows host - the VM sits behind the
+   Windows NAT, so the last hop is an operator-provided `netsh portproxy`
+   reconciled to the live VM IP (the group repo's
+   `scripts/windows/wsl-portproxy.ps1` + the registered logon/refresh
+   task; the rig runbook's "ingress reachability" section documents the
+   path and the verification - an in-box hairpin probe is NOT a valid
+   reachability verdict).
 3. **Suite-visible posture (classical mode)** - the rig environment
    sets `SENTIN8_TLS_PQ_MODE=classical` (TLS 1.2/1.3 + RSA/ECDSA certs,
    JWT signing RS256) because the suite's Java client cannot speak the
@@ -986,6 +1067,32 @@ graph TD
    driven with a scripted test user (the harness in `sentin8-auth-oidf/`).
 6. **Result capture** - runs export into `.tmp/conformance/results/`;
    the gate is zero FAILED / INTERRUPTED / SKIPPED / WARNING (§9a.11).
+
+**The rig's honesty contract (the browser-automation placeholder + the
+skip classes).** The harness replaces the suite's running-test-page
+browser loop - three hard rules keep the evidence real:
+
+- **Zero blank evidence.** Every screenshot the harness uploads to an
+  OIDF upload-placeholder shows a REAL surface. When the driven page
+  carries none (the pure-API dc_api drives stay on `about:blank`),
+  the harness renders one before the capture: the wallet's error
+  screen (`renderWalletErrorScreen` - the Wallet8 shell carrying the
+  exact rejection caption; the ISO suite's "upload a screenshot of
+  the wallet's error screen" placeholder reads the visible message)
+  or the module's error-page shell. The 1x1 placeholder PNG is
+  rejected as evidence: a blank pixel answers nothing.
+- **Zero silent skips.** A skip is a fact about a surface, not an
+  event: the skip-class harness lines (browser task skipped after the
+  flow moved on, the Flutter-test-bridge skip on a terminal page, the
+  plain-visit fallbacks, an unsupported browser command) log ONCE per
+  module run; a re-fire inside the same run is suppressed and the
+  suppressed repeats flush as `(xN)` counts when the module
+  terminates. A missing harness wire (`WALCERT_HOLDER_URL` absent)
+  is a HARD battery violation, never a logged info - the story fails
+  with its cause at the point of loss, not through a cascade of
+  downstream module failures.
+- **Failure notes are failures.** Screenshot or upload errors log as
+  failures at their one occurrence (they never repeat per poll).
 
 ### 9a.3 Profile-by-profile implementation state
 
@@ -1078,6 +1185,133 @@ RFC 8705 self-signed client-cert surface) WITHOUT mutating `../.env`.
 6. Export logs to `.tmp/conformance/results/`, then `make
    conformance-down`.
 
+### 9a.2d Hosted-suite target (OIDF production instance)
+
+Besides the local Docker rig, the same harness drives the OIDF
+**production suite** (`https://www.certification.openid.net`) - the
+instance certification results must run on for a submission. The two
+targets differ in exactly two dimensions; everything else (family
+table, specs' plan/module flow, browser automation, seed posture) is
+shared code:
+
+```mermaid
+graph TD
+    subgraph RIGM["local rig target (default)"]
+        RD["suite docker: mongo + server (devmode) + nginx<br/>SUITE_BASE=localhost.emobix.co.uk:8443<br/>devmode JSESSIONID - no real login"]
+    end
+    subgraph HOST["hosted target (CONFORMANCE_SUITE_TARGET=hosted)"]
+        HP["suite at certification.openid.net<br/>(OIDF-operated, real auth)"]
+        HT["/api/** = resource server<br/>opaque API bearer token (TokenApi)"]
+        HI["user sign-in: Google / GitLab OAuth2<br/>(one-time, tokens page creates the token)"]
+        HT -- "Authorization: Bearer" --> HP
+    end
+    RIGM --> AUTHP["sentin8:auth under test (public rig domain, RIGMODE-1)"]
+    HOST --> AUTHP
+```
+
+1. **Suite base is configuration.** `fixtures/env.ts` derives
+   `SUITE_BASE` from `CONFORMANCE_SUITE_URL` (default = the rig value,
+   today's behavior bit-for-bit). The hosted target needs no suite
+   stack at all - `make conformance-up` is skipped; only the platform
+   fleet (`make start-conformance`, `public` rig domain mode) + the
+   seed run.
+2. **API auth is a strategy, not a rewrite.** The suite's `/api/**`
+   chain is an OAuth2 resource server on the hosted instance: it
+   accepts opaque API bearer tokens (`POST /api/token {"permanent":
+   true|false}`, 24h TTL for temporary), while devmode rigs accept the
+   bare `JSESSIONID`. `SuiteApi` carries the token strategy when
+   `CONFORMANCE_SUITE_TOKEN` is set (`Authorization: Bearer` on every
+   call) - one code path serves both targets because the rig's
+   devmode filter coexists with the resource-server chain.
+3. **Token bootstrap is a one-time, interactive step.** The operator
+   signs in through the Playwright browser once (Google/GitLab - no
+   headless OAuth automation: bot-detection fragility + provider ToS
+   rule that out); a helper spec then drives the suite's Tokens page
+   (`POST /api/token` under the signed-in session), captures the
+   one-time-displayed value, and persists it to
+   `.tmp/conformance/suite-token.env` (chmod 600 - the same
+   secret-reference discipline as the seed's cert-user env).
+4. **Callbacks move with the suite base.** `suiteCallback()`
+   derivation already builds `/test/a/<alias>/callback` from
+   `SUITE_BASE`; the seed's `CALLBACK` resolves through the same
+   switch (the hosted form = the certification host's callback). The
+   OP under test MUST be publicly reachable from the suite AND from
+   the internet - the `public` rig domain mode (§9a.2 item 2c) with
+   its LE-signed leaf is the prerequisite (the portproxy collateral).
+
+   **The client registrations are target-bound, so switching targets
+   requires a re-seed.** A rig-seeded client is registered with
+   `https://localhost.emobix.co.uk:8443/test/a/<alias>/callback`;
+   when the hosted suite instead sends
+   `https://www.certification.openid.net/test/a/<alias>/callback`, the
+   OP correctly refuses it and PAR answers `400 invalid_request`
+   ("redirect_uri is not registered for this client"). Every family
+   therefore re-seeds under the target that will drive it:
+
+   ```
+   CONFORMANCE_SUITE_TARGET=hosted \
+     bash conformance/conformance-seed-all.sh <family ...>
+   ```
+
+   The seed mints fresh client ids whose registered callback matches
+   the target, so the two postures never share a client. A family's
+   environment is the unit of this switch: the same env cannot serve
+   both targets at once.
+5. **TTL discipline.** Temporary tokens expire after 24h - a battery
+   either mints fresh each day (the bootstrap helper re-runs in
+   minutes) or holds a permanent token the operator deletes after the
+   campaign. The suite's token list page shows expiry; the harness
+   treats a 401 from the suite as a loud fail (re-run the bootstrap),
+   never a silent re-login.
+6. **Result parity.** The exported logs land in
+   `.tmp/conformance/results/` under the SAME per-family naming, so
+   the campaign rule (§9a.10 no-skip + §9a.11 warning-zero) and the
+   submission packet (runbook step 7) read identical shapes from both
+   targets.
+
+**A spec is never run bare.** Every family owns an environment
+(`CONFORMANCE_ENV_SLUG` + `CONFORMANCE_ALIAS` + `CONFORMANCE_PROFILE`,
+§9a.2 profile-per-env), and the battery runner exports that triple
+before invoking a spec. Invoking `npx playwright test <spec>` directly
+falls back to the `cert` env and the standard profile, so the suite
+discovers `auth.cert.<domain>` instead of the family's own host and
+then reports a plausible but false gap (for example "Couldn't find
+pushed_authorization_request_endpoint" against a host that advertises
+it perfectly well). Direct invocation is only meaningful with the
+triple exported alongside the target.
+
+**An alias admits one live module, so the battery refuses to
+overlap.** A suite alias is a single-flight resource: starting a second
+campaign on an alias whose module is mid-flight makes the suite stop
+the first one (`Stopping test due to alias conflict - before this test
+finished, you have started another test using the same alias`), and the
+victim lands in a terminal `INTERRUPTED` state that no rerun repairs.
+The exposure is worst for the modules that park - the
+`par-attempt-to-use-expired-request_uri` cells `Pausing for 600
+seconds` by design, so every such cell is a ten-minute window in which
+an innocuous-looking second run destroys an hour of work.
+`conformance-run-all.sh` therefore guards twice: an exclusive `flock`
+plus a playwright process scan (local competitors, including a stray
+direct spec run), and a suite query for a live module on the alias
+about to be driven (a campaign started from another host). Both refuse
+rather than queue - a campaign silently waiting behind an unknown one
+hides the real problem.
+
+That suite query has two properties worth recording, because neither is
+visible from the API shape. The plan listing defaults to
+`Sort.unsorted()` (MongoDB natural order, i.e. oldest first), so a
+plain `GET /api/plan?length=15` returns the fifteen oldest plans and
+reports "free" no matter what is running; `order=started,desc` is
+required. And the listing carries no per-module status at all (it is
+null for every module, live or not) - only `GET /api/plan/<id>` does,
+so the check resolves the newest plan per alias and then reads it.
+
+**Deliberately not supported:** driving the Google/GitLab login
+headlessly (fragile + a ToS minefield - the sign-in is the operator's
+one interactive step), and a second "prod-mode" local Docker rig
+(it needs real OIDF OAuth client credentials and reproduces the same
+bearer work the hosted instance already gives free).
+
 ### 9a.10 No-skip rule (conformance coverage)
 
 **A skipped conformance test is a failed conformance test.** The suite
@@ -1136,6 +1370,25 @@ by the client's registered keys, carrying the CIBA parameters (`scope`,
 `client_notification_token`, `request_mode`, `login_hint`,
 `binding_message`, `requested_expiry`, `exp`). Signed wins over form
 parameters; verification is the same verifier as JAR's.
+
+**CIBA backchannel validation order (CIBA §7.1.1/§7.2).** The
+backchannel pipeline orders CLIENT AUTHENTICATION BEFORE the signed
+request-object validation, and the two failure classes carry their
+spec-discrete codes: (a) a caller whose AUTHENTICATION fails (an mTLS
+certificate that does not match the presented `client_id`'s
+registration, a bad assertion, an unregistered client) answers **401
+`invalid_client`** - the AS refuses the CALLER (the suite's
+ensure-different-client-id-and-issuer negative: client2 presents
+itself with client1's certificate - the auth itself is fraudulent);
+(b) an AUTHENTICATED caller whose signed request object carries a
+DEFECT (an `iss` naming another client, missing members, stale
+windows) answers **400 `invalid_request`** - the object is a malformed
+request, not an authentication failure (the suite's
+ensure-request-object-bad-iss negative: client1 authenticates
+correctly by assertion, the object claims client2's iss - signed by
+client1's key). The `iss` must equal the AUTHENTICATED client_id once
+authentication has resolved it; the object's signature must verify
+against the client that authenticated.
 
 **OID4VCI issuer (SD-JWT VC profile, OID4VCI §7-§13).** Standard
 endpoint shapes over the existing SD-JWT/KB-JWT/Status-List core, all
@@ -1259,11 +1512,56 @@ clients - the human flow stays on the Flutter UI.
 
 The signing algorithm is a profile decision, not a deployment constant:
 `signing_alg` on the resolved security profile selects ML-DSA-65 (PQ
-`exclusive`) or RS256 (`classical`); the JWKS endpoint publishes the
-env-FAMILY filtered key set (ML-DSA tenants see ML-DSA keys, classical
-tenants see RSA). Discovery advertises the ACTIVE family's
+`exclusive`/`hybrid`) or RS256 (`classical`); the JWKS endpoint publishes
+the env-FAMILY filtered key set (ML-DSA tenants see ML-DSA keys,
+classical tenants see RSA). Discovery advertises the ACTIVE family's
 `id_token_signing_alg_values_supported` (§9a.4 honesty). ES256 remains
 verification-only (wallet proofs, third-party assertions).
+
+#### 9a.9a The family is DERIVED, never a stored literal (AUTHSEED-1)
+
+`signing_alg` answers one question: which family signs this env's
+tokens? Two answers can exist and they must never disagree:
+
+- the **mode** - `SENTIN8_TLS_PQ_MODE` (process-level, physical: it is
+  the TLS transport posture), resolved to `MLDSA65` when PQ, `RS256`
+  when `classical`;
+- the **profile row** - the platform → org → env override that lets one
+  tenant ride a different family from the fleet.
+
+The stored column therefore carries the OVERRIDE ONLY. The empty string
+means "no override - use the mode", and every consumer resolves it
+through one helper. Two defects made that contract untrue:
+
+1. `signing_key_for("")` resolved to the `MLDSA65` arm, so an
+   empty-family sign minted PQ while discovery advertised the derived
+   family. A verifier reading `id_token_signing_alg_values_supported`
+   then held a token whose `kid` (and `alg` header) belonged to the
+   other family.
+2. The seed pinned `'MLDSA65'` as a literal on the platform row, so on a
+   `classical` fleet the row contradicted the mode: discovery and the
+   published JWKS advertised ML-DSA while every standard OIDC relying
+   party (authlib, Go, Java - any JOSE stack without ML-DSA) failed
+   `id_token` verification.
+
+The target state:
+
+- the column DEFAULT is `''` and the CHECK admits it - a row with no
+  tenant intent stores no tenant intent;
+- the seed writes `''` on the platform row (plus the posture flags FAPI
+  2.0 requires), so a fleet follows its own mode;
+- `jwks::resolve_signing_family(stored)` is the SINGLE resolution point:
+  a non-empty stored family wins, `''` falls back to
+  `active_signing_alg()`. `sign_value_alg` and every JWKS filter call it,
+  so an empty family can never be read as a PQ request;
+- an operator or the conformance rig pins `'RS256'` explicitly when a
+  suite tenant genuinely needs it - an explicit override is still a
+  first-class, per-env decision.
+
+Consequence for the seeded fleet: `classical` dev trees publish RSA keys
+and advertise `RS256` automatically, so a plain OIDC relying party can
+verify the id_token without a per-tenant configuration step.
+
 
 ### 9a.11 Warning-zero posture (suite WARNING classes → root fixes)
 
@@ -1361,6 +1659,21 @@ holder-of-key - the presented client certificate's thumbprint binds to
 the grant at bc-authorize and the poll must present the SAME cert
 (`invalid_grant` otherwise); (e) approval via `POST /v1/ciba/approve`
 (ping-aware, session-bound).
+
+**The poll/approve interlock (the HOSTED battery's CIBA discipline).**
+The suite's poll-family modules classify each poll block: two
+`expecting pending` polls ride the ack's interval (5s default), then a
+bounded error-expectation loop (`pending|slow_down|invalid_request|503`,
+~4.7s span, ending bc+10.2s) - a 200 inside that phase is an
+INTERRUPT (`CheckTokenEndpointHttpStatus400`), never a success. The
+mint itself is correct at approve time; the harness approve hook must
+therefore LAND AFTER the suite's error loop exhausts: it parses the
+runner log for the bc-authorize response timestamp and defers the
+approving `POST /v1/ciba/approve` until bc+16s (the interval + the
+observed loop span + margin), the same deferral discipline as
+OFFERHOOK2-1's waiter-count. The OP-side mint stays read-at-arrival
+(the approved flip is authoritative when the poll reads it); no
+OP-side race window remains once the hook's phase boundary is honored.
 
 **Client-assertion alg mandate covers the CIBA posture.** The
 `fapi_ciba` profile deliberately stays OUT of the [`FapiProfile`] enum
@@ -1473,6 +1786,17 @@ refetches ONCE (client-key rotation no longer trips the negative TTL
 cache); (e) warning-zero: the 12-WARNING class was an OP defect
 (live-DB RLS drift on `auth_oauth_clients_delete_policy`), fixed by
 reconciling the init.sql policy.
+
+**The OID4VCI Nonce Response shape (OIDF-HOSTED-2b).** The FINAL
+OID4VCI-1.0 spec (§7.2, the suite's `requirements: [OID4VCI-1FINAL-7.2]`)
+defines the Nonce Response with `c_nonce` ONLY - `c_nonce_expires_in`
+was dropped from the final (the draft-era advisory TTL member). The
+suite's `VCICheckCredentialNonceResponseForUnknownFields` warns on
+every extra top-level member, so the OP returns `{"c_nonce": ...}`
+alone; the freshness discipline still holds server-side (the Valkey
+record keeps its 300s TTL; uncacheable `no-store`/`no-cache` headers
+unchanged). The prior 15-warning class across the six issuer modules
+(`Nonce endpoint response contains unknown fields`) reduces to zero.
 
 ### 9a.18 OID4VCI Issuer certification
 
@@ -1671,6 +1995,276 @@ plan's EnsureJwksHasNoPrivateOrSymmetricKeyMaterial), and the
 `client_attestation` block (`issuer` + `trust_anchor` +
 `attester_jwks` private keys mirroring the registration).
 
+**HAIP-X5C-1 (the leaf-matched signer).** The credential and
+status-list JWS x5c mints sign with the key the chain's LEAF
+CERTIFICATE binds - resolved by matching the leaf's uncompressed P-256
+public point against the PERSISTED key set, never with the
+currently-ACTIVE key. The environment's issuance leaf is minted (by
+the rig's seed) for ONE live JWKS key; an active-key rotation between
+the seed and an issuance made the credential sign with the new key
+while `x5c[0]` carried the old key's certificate - the suite's
+`ValidateSdJwtCredentialX5cCertificateChain` verifies the JWS against
+the embedded cert and failed. The persisted-key table keeps every
+rotated key (JWKS overlap), so the leaf-matched signer always
+resolves; a leaf binding no persisted key rejects the mint.
+
+**The issuer-plan offer wait is a HARNESS hook (battery-9,
+auth DESIGN 9a.20).** The ISSUER plan (`oid4vci-1_0-issuer-haip-test-plan`,
+the `vci_authorization_code_flow_variant=issuer_initiated` cells)
+reverses the wallet plan's roles: the SUITE plays the issuer and our
+side plays the wallet. The suite's
+`AbstractVCIIssuerTestModule.waitForCredentialOffer` sets the runner
+WAITING and exposes `credential_offer_endpoint` = the SUITE's own
+`{base_url}/credential_offer` (the suite-host URL
+`https://localhost.emobix.co.uk:8443/test/a/{alias}/credential_offer`);
+the module resumes (`handleCredentialOffer`) only when a request
+carrying `credential_offer` (BY_VALUE: the offer JSON inline) or
+`credential_offer_uri` (BY_REFERENCE: an https URL the suite fetches
+server-side) arrives there - the two params are mutually exclusive
+(OID4VCI-1FINAL-4.1). The rig runner therefore gains a THIRD operator
+hook (the CIBA approval and the rotate-keys resume being the first
+two): while a module is WAITING and its log carries the parking entry
+(`Waiting for call to credential offer endpoint` - the gate prevents
+the same-second misfire against modules that never park), read the
+exposed `credential_offer_endpoint` from the runner record and GET it
+once per PARKED WAIT. Without the hook the module parks WAITING
+until the drive window times out with auth never receiving a request
+(the battery-9 vci-haip single-module failure, reproduced on a
+targeted retry: both wallet_initiated cells pass, the issuer_initiated
+cells starve).
+
+**One hook fire PER parked wait (battery-11, OFFERHOOK2-1).** The
+wait marker is re-emitted by the suite for every parking episode: the
+`multiple-clients` module runs the wallet role TWICE in one module
+(OID4VCI-1FINAL `AbstractVCIIssuerMultipleClient`: "The first client
+has obtained its credential. Pre-authorized codes are single-use, so
+a NEW Credential Offer for the second client is needed now" - the
+second wait parks the same `WAITING` state with the SAME
+`credential_offer_endpoint`). A once-per-runner submission would
+starve the second wait (the module dies at driveMs with client2's
+authorize never issued). The hook therefore counts the marker's
+occurrences in the module log and fires ONE offer submission per
+counted wait: on the first observation it submits and records the
+count; whenever the count RISES (the suite re-parked for the second
+client), the next WAITING observation submits again. The submission
+form per cell is unchanged (BY_VALUE inline JSON / BY_REFERENCE
+document URL); only the re-arm policy changed. A fired submission
+that the suite consumed shows up as the client's authorize flow in
+the module log (the browser block drives it) - the count comparison
+is the only new state.
+
+**The BY_REFERENCE offer document service (the hook's two-form
+split).** The suite's `VCIValidateCredentialOfferRequestParams`
+dispatches on the delivered parameter: `credential_offer` (inline
+JSON) feeds `VCIValidateCredentialOffer` directly;
+`credential_offer_uri` enters `VCIFetchCredentialOfferFromCredential
+OfferUri` - a SERVER-SIDE HTTP GET of the URI whose response body must
+BE the offer JSON (the suite parses `body` into
+`credential_offer_raw` and validates it). The BY-VALUE landing
+(`GET /oauth/credential-offer`, the browser redirect page above)
+cannot serve that fetch: it demands the `credential_offer` query
+param and 302s into authorize - fetched by the suite it answers
+`400 credential_offer is required` and the module dies
+(`Unable to fetch credential offer from ...`). The issuer therefore
+gains the BY_REFERENCE half of the offer contract
+(OID4VCI-1FINAL-4.1: the offer is a standalone JSON resource
+deliverable inline or by URI):
+
+- `GET /oauth/credential-offer/document?client_id=...&redirect_uri=...`
+  - the offer DOCUMENT endpoint (the harness-bound pass-through
+  params, the same contract as the landing). It mints a fresh
+  `issuer_state`, resolves the credential issuer from the request
+  host, and returns `200 application/json` with the Credential Offer
+  object: `credential_issuer`, `credential_configuration_ids`
+  (the plan's configuration - `VerifiedPersonCredential`), and
+  `grants.authorization_code.issuer_state`. No redirect, no session,
+  no persistence - the state is consumed at the authorize step it
+  redirects into, exactly like the landing's flow.
+
+The hook delivers the matching form per cell: the BY_VALUE cells
+submit `credential_offer` = the document endpoint's JSON inline;
+the BY_REFERENCE cells submit `credential_offer_uri` = the document
+endpoint's URL. Both forms validate identically (the suite's
+`VCIValidateCredentialOffer` runs on the resolved JSON either way),
+and the authorize journey after the resume is the standard browser
+block.
+
+
+### 9a.19x The VCI HAIP mdoc format cells (OIDF-VCIMDOC-1)
+
+The suite's VCI plans carry a credential-format variant axis
+(`VCI1FinalCredentialFormat`: `SD_JWT_VC`=sd_jwt_vc + `MDOC`=mdoc) -
+the certification catalog lists BOTH formats in the HAIP wallet +
+issuer plan variant matrices. The battery originally pinned
+`credential_format: sd_jwt_vc` on every VCI plan create (the
+sd_jwt_vc matrix ran green first); the mdoc cells ride the SAME
+battery families as additional variants - no new env, no new plan
+family, no new platform surface (the protocol work predates the seats:
+the `mso_mdoc` metadata entries + `mint_mdoc_credential` are
+OIDF-ISO-1's §9a.29 closure, and the wallet SDK's `MintedCredential`
+already handles the base64url IssuerSigned CBOR).
+
+**Issuer-side cells (`oid4vci-1_0-issuer-haip-test-plan`).** The
+format is a USER-SELECTED variant axis on the plan create (the HAIP
+plan pins client_attestation/vci_haip/dpop/unsigned; the create
+rejects only pinned-axis overrides). Each mdoc flow cell runs the
+same module family as its sd_jwt_vc sibling with the format swapped:
+the issuer metadata module validates the `mso_mdoc` configurations
+(fmt `mso_mdoc`, `doctype`, integer COSE `credential_signing_alg_values_supported`,
+`claims` element sets - the §9a.29 metadata shape the platform
+already advertises for `eu.europa.ec.eudi.pid.mdoc.1` +
+`org.iso.18013.5.1.mDL`), and the credential modules drive
+`POST /oauth/credential` into `mint_mdoc_credential` (the MSO binds
+the PROOF's key - the attested-key/jwt-proof path the HAIP cells
+already exercise for sd_jwt_vc, now bound into the deviceSigned MSO).
+The status-list plane is format-generic (the §6.x status surface
+serves both).
+
+**Wallet-side cells (`oid4vci-1_0-wallet-haip-test-plan`, campaign
+mode).** The suite's mock issuer MINTS the mdoc credential
+(`CreateMdocCredentialForVCI` under the suite's OWN IACA root -
+`/mdoc-iaca-root.pem`): the plan config must carry the IACA anchor so
+the holder's vault verification trust-checks pass (the same
+`cellConfig('mdoc')` anchor wiring the VP battery's wallet spec
+resolves live from `${SUITE_BASE}/mdoc-iaca-root.pem`). The holder
+consumes the suite-hosted offer (the standard intake hook), receives
+the IssuerSigned mdoc from the mock issuer's credential endpoint, and
+stores the holding (format `mso_mdoc` + doctype
+`eu.europa.ec.eudi.pid.1`). The attestation-identity registration,
+the DPoP journey, and the offer-intake hooks are format-agnostic -
+they arm identically for the mdoc cells.
+
+**Registration scope.** The seed's vci-haip clients (cert-haip) and
+the wallet campaign client (cert-wallet) carry the mdoc configuration
+scope (`eudi.pid.mdoc.1`) in their registered scope set alongside the
+sd_jwt_vc scopes - the authorization-details intake resolves the
+credential configuration from the offer either way, but the suite's
+metadata/happy-flow modules read the configuration set the issuer
+advertises; a scope-missing registration would fail only the
+scope-resolved issuance variants.
+
+**Battery contract.** The issuer spec drives 3 flow cells x 2 formats
+= 6 issuer-haip plans (the log/result files gain the format segment);
+the wallet spec's campaign block drives the HAIP cells per format
+(sd_jwt_vc's 3 cells + mdoc's 3). Timeout budgets scale with the
+added plans (the same per-module 600s / expired-uri 1080s margins
+apply; the family timeout raised from 60m/90m covers the doubled
+plan count).
+
+**The certificate-profile pass (the mdoc validator's ISO 18013-5
+Table B certificate expectations).** The suite's
+`ValidateMdocCredential` issuance sequence gates the mdoc happy
+flow on a certificate-profile family the sd_jwt_vc cells never
+reach. Its checks decompose per certificate in the involved
+chains:
+
+- **The DS certificate (the x5c[0] leaf on the mdoc IssuerSigned -
+  the rig-minted issuance leaf for HAIP envs, the self-issued
+  keystore cert for plain envs).** Required extensions: the critical
+  EKU naming the document-signing key purpose (ISO 18013-5
+  `1.0.18013.5.1.2`), the CRL Distribution Points extension with at
+  least one fetchable URI, the Issuer Alternative Name with an
+  rfc822Name or URI, the Authority Key Identifier, and the subject
+  attributes `C` (PrintableString, ISO 3166 alpha-2) + `CN`. The
+  validity period is capped at 457 days, the keyUsage is
+  digitalSignature-only (no CA bit), and the subject `C` MUST equal
+  the credential's `issuing_country` data element. The CRLDP target
+  must serve an ISO 18013-5 CRL: `application/pkix-crl`, a v2 CRL
+  (the `version is X but shall be v2` check) with the Authority Key
+  Identifier and CRL Number extensions, a nextUpdate at most 90
+  days after thisUpdate, and no empty revokedCertificates member.
+- **The trust anchor (the IACA root the plan pins).** Table B.1
+  requires the subject `C`, a critical keyUsage of ONLY
+  keyCertSign + cRLSign (bit 0 - digitalSignature - is a
+  violation), a BasicConstraints pathLenConstraint of 0, an Issuer
+  Alternative Name, and a 7305-day validity cap.
+- **The status-list CWT signer certificate (the x5chain leaf on the
+  CWT the revocation endpoint answers with).** Table B.9 caps the
+  validity at 1187 days, requires the Authority Key Identifier,
+  digitalSignature-only keyUsage, and forbids a critical EKU.
+- **The MSO data elements (the EUDI PID Rulebook namespace).** The
+  suite's `PidDataElements` catalog defines the allowed member set
+  for `eu.europa.ec.eudi.pid.1`; elements outside it (an issuer's
+  extension) must ride an issuer-defined namespace. The suite's
+  mandatory set is family_name, given_name, birth_date,
+  place_of_birth, nationality, issuing_authority, issuing_country.
+
+The platform mint surfaces each fix once, at the mint:
+
+1. **The auth status-list signer + revocation CWT x5c leaves gain
+   the B.9 shape** (digitalSignature-only keyUsage, non-critical
+   EKU, AKI already present, validity 800 days - under both the
+   1187-day B.9 cap and the 90-day CRL cadence the endpoint
+   promises).
+2. **The HAIP issuance leaf and its CA mint (the rig seed)
+   reproduce the ISO 18013-5 profile**: the CA carries ONLY
+   keyCertSign + cRLSign, pathLen 0, the `C` + IAN members, and a
+   3650-day validity (inside the 7305-day anchor cap); the DS leaf
+   carries the critical mdoc EKU, the CRLDP naming the rig's CRL
+   publisher URL, the IAN, AKI, `C`/`CN` subject, digitalSignature
+   keyUsage, and a 400-day validity (inside the 457-day cap, the
+   same window the suite's own reference mint uses) with the
+   subject `C` matching the credentials' `issuing_country` value.
+3. **The plain-posture fallback (the keystore self-cert) carries the
+   same DS shape** so a non-HAIP env's mdoc mint still passes
+   (CRLDP + IAN added at the `pem_str_to_self_cert_b64` mint).
+4. **The credential mints drop `age_over_18`** from the PID element
+   set (it sits outside the suite's Rulebook catalog; the
+   mandatory set stays filled by the existing elements).
+5. **The CRL publisher** answers the DS certificate's CRLDP with an ISO
+   18013-5 CRL. The suite's `ValidateMdocDsCertificateCrl` demands the
+   CRL's issuer DN be the SAME EXACT BINARY VALUE as the DS
+   certificate's issuer, the CRL's AKI equal the DS certificate's AKI,
+   and the CRL signature verify against the IACA's key - the CRL is
+   per-issuing-CA. Both postures therefore serve the CRL from the
+   issuer itself, through the OP's own plane (the suite container
+   resolves + JVM-trusts the `auth.*` hosts):
+   - **The rig posture (env-profile issuance CA).** The seed mints the
+     rig CA's v2 CRL at seed time (7-day nextUpdate - the profile is
+     refreshed every campaign) and stores it, standard-base64, in the
+     env security profile's new `issuance_crl_der_b64` member. The OP
+     serves those bytes verbatim at
+     `GET /oauth/credentials/issuance-crl`
+     (`application/pkix-crl`); the profile leaf's CRLDP names that
+     URL (`https://{auth host}/oauth/credentials/issuance-crl`).
+   - **The plain posture (the self-issued keystore certificate).** The
+     certificate's issuer is the leaf itself, so auth mints its CRL
+     dynamically on request: `GET /v1/crl/{kid}` builds the v2 CRL
+     per request (issuer DN = the kid's certificate subject, signed
+     by the kid's persisted EC key, AKI + CRL Number + 7-day
+     nextUpdate) - the self-cert's CRLDP names that URL.
+   The ACME CA plane's `/crl` endpoint stays for the TLS chain's
+   revocation visibility (the tls leaves' CRLDP); it is NOT the mdoc
+   DS publisher (the mdoc DS issuers are never the acme intermediate).
+
+**The chain-shape invariants (the PKIX discovery).** The suite's x5c
+chain conditions (`X509CertificateUtil.validateX5cCertificateChain`)
+build the PKIX path as member[i] signed by member[i+1] - every chain
+member beyond the leaf MUST be a true issuer (a CA). The seed's
+sibling leaves (multiple certificates bound to the SAME persisted key
+- the DS leaf and the B.9 status leaf) can never appear together in
+one x5c chain: member[1] would be read as the ISSUER of member[0] and
+PKIX fails with `INVALID_KEY_USAGE` (the sibling is not a CA). The
+mint-side invariants this produces:
+
+- The CREDENTIAL x5c is `[ds_leaf]` - any chain member whose EC point
+  binds a persisted key beyond the leaf is dropped (the chain
+  collapses to the leaf; PKIX anchors directly on the profile's CA).
+- The STATUS-LIST CWT x5c is the single `[status_leaf]` member (the
+  B.9-shape leaf, bound to the same key, NO extended key usage) - the
+  `pem_profile_to_x5c` profile chain carries it after the DS leaf and
+  the CWT mint swaps it in; a chain member must never ride two roles
+  (the DS profile's critical EKU and the B.9 signer's non-critical EKU
+  cannot coexist on one certificate).
+- The MSO validity window (360 days) sits strictly inside the DS
+  certificate's notAfter (400 days) - the suite's
+  `ValidateMdocMsoValidUntilWithinDsCertificateValidity` reads the
+  window against the chain leaf's certificate.
+
+Verified end to end on the local rig (2026-11-22): both canary
+families green (`vci-haip-mdoc` 18 runs PASSED, `vci-wallet-mdoc` 139
+runs PASSED), zero failures, zero warnings.
+
 
 ### 9a.21 DPoP sender-constraint journey - PAR lifecycle & the jkt chain
 
@@ -1785,6 +2379,118 @@ inline JSON body:
   logs the 'unexpected parameters' warning, the wrapped form decodes).
   Wire-proven: par-ensure-pkce-required + par-plain-pkce-rejected PASS in
   both cells.
+- **The FAPI1 PAR-transport PKCE mandate (OC-38's second
+  axis).** FAPI1-ADV Part 2 5.2.2-18 is a PAR-ENDPOINT rule, not
+  the general `require_pkce` column: "if the pushed authorization request
+  is used, the request MUST contain a `code_challenge`". The pushed
+  transport under `fapi_1_advanced` therefore REJECTS a PKCE-less push
+  at `/oauth/par` (`400 invalid_request`) while the by-value transports
+  (the signed request object and the plain form) carry no challenge -
+  exactly the split OC-38 encodes (`require_pkce=false` on the profile
+  row, the PAR push enforcing its own transport mandate). The push-site
+  gate keys on `(profile == fapi_1_advanced && pushed && no
+  code_challenge)` - the challenge read from the FORM fields OR the
+  request object's claims (the suite's happy flow pushes the whole
+  request inside the JAR); the FAPI2 families keep the blanket
+  `require_pkce` mandate (their PAR pushes AND by-value flows both
+  carry challenges).
+- **The JAR-reject state echo.** A by-value JAR flow
+  carries its `state` ONLY inside the request object (the outer query
+  carries client_id, redirect_uri, and the `request` param - the suite's
+  BuildRequestObjectByReference/ByValue modules put every authorization
+  parameter in the object). When the JAR REJECTS (any of the mandate
+  violations: the code-jarm pairing, the alg family, the freshness
+  windows), the Ok-arm overlay never runs and the deferred reject's
+  error redirect would carry NO state - RFC 6749 4.1.2.1 requires the
+  error response to echo the request's state, and the suite's
+  CheckStateInAuthorizationResponse reads exactly that (battery-10's
+  response-mode-query failure: the reject redirect carried error +
+  error_description but dropped the object's state). The Err arm
+  therefore decodes the object UNVERIFIED to recover the state claim
+  for the error redirect: the reject path never mints tokens, the
+  recovered value is only echoed back to the redirect_uri, and the
+  unverified decode carries the same trust level as the outer query's
+  state (a plain request parameter - RFC 6749 4.1.3's state is an
+  echo, never an input).
+- **The JAR-reject rides the JARM channel when the flow's response
+  mode is jwt (battery-11, F1JARMERR-1).** The by_value/jarm variant
+  configures the flow with `response_mode=jwt` (JARM-2.2): the reject
+  an exp-less object triggers is part of the AUTHORIZATION RESPONSE
+  contract, and under JARM the suite's `ExtractJARMFromURLQuery`
+  reads the callback's `response=` param for error JWTs too - a plain
+  RFC 6749 `error=` redirect carries NO response and the module dies
+  with `Couldn't find response in callback_query_params` (WARNING
+  then FAILURE then INTERRUPTED). The deferred JAR reject therefore
+  dispatches its channel by the flow's own mode: `response_mode=jwt`
+  + a JARM-mandating profile wraps the error in the JARM error JWT
+  (`iss`, `aud`, `exp`, `error`, `error_description`, and the echoed
+  state per 4.1.2.1) signed with the profile's signing alg - the same
+  wrapping the PAR-mandatory, request_uri, and PKCE rejects already
+  perform; the form_post and fragment families keep their existing
+  channels and the plain-query families keep the bare error redirect
+  (the query channel has no `response=` to extract - the suite's
+  RejectErrorInUrlQuery reads `error=` directly there).
+- **The by-value JAR scope mandate (battery-11, F1SCOPE-1).** The
+  PAR push rejects a scope-less request object at `/oauth/par`
+  (FAPI1-ADV 7.1 - the request object MUST carry `scope`), but the
+  BY-VALUE authorize path accepted the same object: the Ok arm's
+  overlay assigned the object's EMPTY scope to `params.scope` and the
+  flow continued (a code minted through the continue + exchange), so
+  the suite's `ensure-request-object-without-scope-fails` module -
+  a by_value/jarm cell - read a signature-valid JARM response with
+  NO error and failed "expected an error but did not". Both
+  transports enforce the same JAR contract: the FAPI1-ADV authorize
+  path raises the same `invalid_request_object` reject when a
+  by-value object left `params.scope` empty (the check runs AFTER
+  the overlay, so a non-empty object scope or a NON-JAR request is
+  untouched; other postures - fapi_2, the plan-locked families -
+  keep their own flows). The deferred channel machinery (the JARM
+  wrapping, the state echo) applies unchanged. Verified: the
+  targeted scope-less module FINISHED PASSED on all eight variant
+  cells.
+- **The object-family reject contract map (battery-11 rounds 3-6,
+  F1BADAUD-1/F1EXPOBJ-1/F1NBF-1/F1ALGNON-1/F1SIGOBJ-1).** The suite's
+  decompiled classes fix the error CODE each JAR reject must deliver:
+  `EnsureInvalidRequestObjectError` (the by-value authorize path) and
+  `EnsurePARInvalidRequestObjectError` (the PAR push) both read the
+  `error` field and expect `invalid_request_object`; the bare
+  `invalid_request` code fails "the 'error' field has an unexpected
+  value". Every JAR-mandate violation therefore rides the explicit
+  object-family head at BOTH transports - aud-mismatch (§jar.rs: the
+  aud claim must equal the AS issuer), the exp freshness windows
+  (exp-less, expired, exp-over-60s), the nbf/iat future windows
+  (nbf/iat-over-60s), the unsigned object (alg=none), the
+  RS256-forbidden alg family, the scope-less object (F1SCOPE-1's
+  by-value overlay check), and the signature-verification failure
+  (`verify_client_signed_jwt`'s `!verified` arm). The by-value Err
+  arm's DEFAULT maps bare heads to `invalid_request` (the
+  long-state/long-nonce/64-char-nonce param rejects that
+  `EnsureInvalidRequestError` reads), so a bare message on an
+  object-family path silently delivers the WRONG code - the head is
+  written explicitly at every object-family site. Verified: 8/8
+  variant cells per module (aud, exp, expired-request_uri, nbf, iat,
+  alg-none, invalid-signature).
+- **The JAR-omitted redirect_uri serves the error page (battery-11
+  round-7, F1REDIRPAGE-1).** The `ensure-redirect-uri-in-authorization-
+  request` module strips `redirect_uri` from the by-value object AND
+  the outer query, then expects BOTH `ExpectRedirectUriMissingErrorPage`
+  (FAPI1-BASE-5.2.2-9: the page says the redirect uri is missing) AND
+  `CheckIfAuthorizationEndpointError` to pass - the AS cannot REDIRECT
+  any error without a presented redirect_uri, so the reject rides the
+  inline browser error-page family (the page fires only when no safe
+  redirect target exists), never the callback. The single-registration
+  adoption would otherwise fill `params.redirect_uri` and the deferred
+  JAR reject would JARM-redirect to the adopted callback -
+  CheckIfAuthorizationEndpointError fails that as "the authorization
+  was expected to succeed". The JAR Err arm therefore sets a missing
+  sentinel when the decoded object carries NO redirect_uri (the
+  unverified decode - the same trust level as the state/response_mode
+  echoes; the sentinel only steers the reject channel, tokens are
+  never minted); the registered check classifies the sentinel as
+  missing (no adoption, no registered match) and serves the error
+  page. Every redirect_uri-bearing reject path (objects that DO carry
+  a redirect_uri, outer-query flows, the PAR push's own 400 body) and
+  the non-JAR adoption are untouched.
 - **Campaign terminal state (2026-10-26).** Both f2 plans run
   terminal-ZERO-WARNING-ZERO-REVIEW green against the same deployed
   binary: fapi2-message-signing run16 = 117 module-instances (116 PASSED
@@ -1818,12 +2524,18 @@ inline JSON body:
   demand the error-page image itself), and an inline error page is
   captured as a real screenshot. Full Dynamic-OP plan 1Q5QEdutLpTgh:
   23/23 terminal (16 PASSED / 7 REVIEW by-design), zero warnings.
-- **FAPI2-SP response_type restriction.** A PAR-mandating profile
-  restricts the authorization request to the RESPONSE TYPE `code`
-  ONLY (FAPI2-SP-FINAL-5.2.2-1): the hybrid forms (`code id_token`,
-  `code token`, `code id_token token`) and the bare `id_token`/`token`
-  forms - in profile for plain OIDC - reject with
-  `unsupported_response_type` redirect under FAPI2-SP.
+- **FAPI2-SP response_type restriction (posture-scoped, not
+  PAR-scoped).** The code-only rule (FAPI2-SP-FINAL-5.2.2-1: the
+  hybrid forms (`code id_token`, `code token`, `code id_token
+  token`) and the bare `id_token`/`token` forms - in profile for
+  plain OIDC - reject with `unsupported_response_type` redirect)
+  keys on the FAPI2 POSTURES (`fapi_2_security_profile`,
+  `fapi_2_message_signing`), NEVER on the PAR mandate itself:
+  `fapi_1_advanced` mandates PAR (Part2 §5.2.2-9) yet KEEPS the
+  hybrid response types in profile (FAPI1-ADV-FINAL §5.2.2 leaves
+  them legal; the suite's plain_response cells drive
+  `code id_token` through a pushed request) - the authorize serves
+  the hybrid fragment response (§9a.13) under it.
 - **JAR state precedence (RFC 9101 - the object IS the request).**
   The request object's `state` claim is THE state: an outside value
   that differs is IGNORED (the callback echoes the object's state);
@@ -1856,6 +2568,23 @@ inline JSON body:
   live-found gap); (b) a proof REMOVED from a bound request rejects
   401 (the sender constraint still applies); (c) `ath` bound to the
   access token (the proof must carry the token's hash).
+- **The DPoP-bound token's certificate-branch fall-through
+  (DPoPRS-1c).** The certificate shortcut inside the userinfo
+  sender-constraint gate admits ONLY platform workloads: a TLS
+  certificate whose CA-verified subject carries the `m2m-` prefix
+  satisfies the `cnf.jkt` constraint (the cert IS a sender
+  constraint, RFC 8705 §3 - Shield resolvers, BFF session
+  enrichment, the auth→sys proxy). A certificate WITHOUT the
+  `m2m-` prefix is NOT a workload identity and NOT a defect: the
+  FAPI2 mtls/dpop cross cell (client auth `tls_client_auth`, sender
+  constraint DPoP - the suite presents its CONFORMANCE CLIENT
+  certificate on the TLS connection while the token is jkt-bound)
+  must fall through to the standard DPoP proof verification
+  (htu/ath/jkt) - the reject 'certificate identity is not a
+  platform workload' answers a conformance client, not a forgery,
+  and the cross cell's userinfo 401 was exactly that defect. Only
+  the `x5t#S256`-bound branch keeps its absolute thumbprint
+  equality (a cert-bound token demands its own certificate).
 - **The require-dpop gate (holder-of-key).** Under
   `require_dpop=true` (the FAPI2-SP/sender-constrain=dpop posture), a
   token-exchange WITHOUT a live DPoP proof AND without a pre-bound
@@ -1868,6 +2597,185 @@ inline JSON body:
   mint takes over (no jkt, `Bearer`). A client whose registered auth
   method is the certificate (self_signed/tls_client_auth) or whose
   exchange presents ANY thumbprint is unaffected.
+  **(DPoPRS-1d)** The cert substitute serves only the CERT-constrained
+  interaction: a code record carrying a pre-bound `dpop_jkt` chose
+  DPoP as its sender constraint (the FAPI2 mtls/dpop cross cell -
+  the client certificate authenticates the client, DPoP constrains
+  the token). A pre-bound jkt with NO live proof at the exchange
+  rejects `400 invalid_dpop_proof` - the certificate never
+  substitutes for a key the record already bound (the suite's
+  ensure-holder-of-key-required module strips the DPoP header, keeps
+  the client cert, and reads the 4xx).
+  **(DPoPRS-2)** The registration discriminator: the wire pair
+  (cert-present + no proof) is AMBIGUOUS between the mtls/mtls happy
+  path (the cert IS the sender constraint - MUST succeed) and the
+  mtls/dpop negative (DPoP constrains the token - MUST 4xx) - the
+  suite runs both against the SAME cert-authenticated client shape
+  and differentiates ONLY by the cell's registered sender-constraint
+  posture. The server resolves it from the client REGISTRATION: a
+  client flagged `dpop_bound` (the sender_constrain=dpop cell's
+  registration) MUST present a live DPoP proof at the exchange even
+  when a certificate authenticates it - `400 invalid_dpop_proof`
+  (FAPI2-SP-FINAL-5.3.2.1-6). The pre-bound-jkt path (DPoPRS-1d)
+  remains for the flow-bound key; the registration flag governs the
+  PAR-silent case. The conformance rig registers a DEDICATED cross
+  cell client (fapi2-mtls-dpop, self_signed_tls_client_auth +
+  dpop_bound) - never reusing the plain mtls cell's client - and the
+  token endpoint reads the flag from the authenticated client row.
+  **(OC-33, revised against RFC 9449's text)** The refresh chain is
+  sender-constrained at the REQUEST level, not the token level: §5
+  binds the ACCESS token's `cnf.jkt` (the §7.1 resource proof must
+  come from that key), but the refresh GRANT (§7) only demands A
+  valid DPoP proof on the request - the proof's key REBINDS the
+  freshly minted access token (the wallet may rotate its DPoP key
+  across the refresh). The refresh token carries NO DPoP cnf
+  (stamping the original jkt would hard-bind it and reject the
+  legitimate rotation); the missing-proof negative is enforced by
+  the request-level require-dpop gate (§5.3.2.1-6,
+  `400 invalid_request`). The ATCA instance-key form (§9a.19)
+  REMAINS hard-bound on the refresh token (draft 10.3: a grant
+  minted under OAuth-Client-Attestation re-presents the SAME
+  instance key).
+- **The per-client sender-constraint posture (OC-38).** The
+  sender-constraint decision is REGISTRATION-SCOPED, not
+  env-scoped: `oauth_clients.sender_constrain`
+  (`dpop` | `mtls` | `any`) is the first-class per-client posture
+  and the request-level DPoP gate keys on it -
+  `(profile.require_dpop || client.sender_constrain == "dpop")` -
+  so a DPoP-constrained cell enforces its proof without any env
+  flag, and a cert-authenticated client whose registration is
+  `sender_constrain="mtls"` accepts the certificate as THE sender
+  constraint (RFC 8705 §3). This resolves the wire-pair ambiguity
+  DPoPRS-2 already identified (cert-present + no proof is the
+  mtls/mtls happy path AND the mtls/dpop negative): the REGISTRATION
+  differentiates, and `any` preserves the historical
+  profile-governed behavior. FAPI2-SP §5.3.2.1-6 ("the client
+  SHALL specify which credential type is used to sender-constrain
+  the access token") names the per-deployment choice - the
+  registration IS that specification. The `dpop_bound` boolean
+  remains as the DPoPRS-2 registration view.
+- **PKCE is its own column (OC-38).** `security_profiles.require_pkce`
+  is a REAL profile flag - no longer `require_par`'s mirror. The
+  standards split the two axes: FAPI1-ADV Part 2 §5.2.2-18 requires
+  PKCE only on the PAR transport ("if the pushed authorization
+  request is used ... the request MUST contain a `code_challenge`")
+  and its NOTE explicitly declines to require PKCE elsewhere
+  (backwards compatibility with the by-value request object), so
+  `fapi_1_advanced` sets `require_pkce=false` and the by-value
+  happy flow carries no challenge; FAPI2-SP mandates PKCE
+  unconditionally on the authorization request, so
+  `fapi_2_security_profile` / `fapi_2_message_signing` set
+  `require_pkce=true`. The authorize-side PKCE gate therefore keys
+  on `require_pkce` alone - the PAR-riding coupling
+  (`require_par` implying PKCE) is retired, closing the
+  mtls/by_value cell defect where the by-value happy flow 400'd
+  with "PKCE code_challenge is required".
+
+  OC-38 cell behavior (the registration + profile pair decides):
+
+  | client auth | sender_constrain | proof at exchange | outcome |
+  |---|---|---|---|
+  | pk | dpop | DPoP proof | verify + bind `cnf.jkt` |
+  | pk | dpop | none | `400 invalid_dpop_proof` |
+  | pk | mtls (or any + cert) | certificate (TLS layer) | cert-bound `cnf.x5t#S256` |
+  | pk | mtls | neither (cert stripped) | `400 invalid_request` - the mtls-sender
+  registration DEMANDS its certificate (the OC-38 cell table) |
+  | mtls | dpop | certificate only | `400 invalid_dpop_proof` (DPoPRS-2) |
+  | mtls | mtls | certificate | cert-bound (RFC 8705 section 3) |
+  | any | any | neither | profile gate decides (env `require_dpop` for HAIP plan-fixed cells) |
+
+  `certificate` in this table = the TLS CONNECTION carried a client
+  certificate (the thumbprint header rode), which is true for BOTH
+  the cert-auth cells (the cert authenticates) and the pk/mtls
+  cells (the cert rides the handshake while the assertion
+  authenticates - RFC 8705 section 3 distinguishes authentication
+  from binding).
+
+- **The mtls-sender registration demands its certificate at the
+  exchange.** OC-38's registration gate is SYMMETRIC: a
+  `sender_constrain=dpop` registration demands a live DPoP proof (the
+  `400 invalid_dpop_proof` row above), and a `sender_constrain=mtls`
+  registration demands the client CERTIFICATE at the token exchange -
+  the certificate IS the sender-constraining credential the
+  registration named (FAPI2-SP 5.3.2.1-6: the registration specifies
+  the credential type). The suite's ensure-holder-of-key-required
+  negative on the private_key_jwt/mtls cell strips BOTH the cert and
+  the DPoP proof and reads the 4xx; with the registration left at
+  `any` no gate fired and the exchange 200ed (battery-9, both fapi2
+  and fapi2-signing, the single module failure in each). Target
+  state: the token-exchange gate keys on BOTH registration members -
+  `(profile.require_dpop || client.sender_constrain == "dpop")` keeps
+  demanding the proof, and the mtls-sender reject fires when the
+  CONNECTION carries no client certificate.
+
+  **The certificate is read from the TLS CONNECTION, not the
+  authentication method (RFC 8705 section 3).** The gate's probe is
+  the sentin8-tls-injected thumbprint header union
+  (`authenticate_client`'s cert-auth arm \|\| the presented-cert
+  headers) - NOT the `cert_thumbprint` member alone. That member is
+  only set when the client AUTHENTICATES by certificate
+  (self_signed_tls_client_auth / tls_client_auth); a
+  `private_key_jwt` client keeps it `None` EVEN WHEN the TLS
+  handshake presented its config certificate (the sentin8-tls layer
+  injects `X-Sentin8-Client-Cert-Thumbprint` on every cert-bearing
+  handshake). The FAPI2 private_key_jwt/mtls cell is exactly that
+  shape: assertion-auth + the SAME mtls cert pair attached at the
+  TLS layer on every token call (the suite attaches config.mtls to
+  the token POST, /oauth/token). The wire-proven split:
+  the happy flow presents the cert at TLS (the header rides, the
+  gate passes, the token mints `cnf.x5t#S256` via the same header
+  union at the bind site) and the negative's RemoveMTLSCertificates
+  strips the cert (no header, the gate rejects `400 invalid_request`).
+  Keying the gate on the auth-method arm alone would kill the pk
+  cell's happy flow (battery-10's fapi2 + fapi2-signing
+  `CheckTokenEndpointHttpStatus200` interrupts), because the
+  assertion-auth arm never sets the member.
+
+  The registration-to-cell mapping is EXCLUSIVE per flow shape: the
+  mtls-sender registration belongs ONLY to cells whose happy flow
+  PRESENTS the certificate (the FAPI2 private_key_jwt/mtls cell:
+  assertion-auth + cert-present; the negative strips it). A cell whose
+  happy flow presents NEITHER a proof NOR a certificate (the FAPI1-ADV
+  private_key_jwt cells - assertion-auth, plain token POST on the mtls
+  alias, no TLS client auth in the request shape) must NOT ride the
+  mtls-sender registration: the gate would reject its happy flow
+  (`400 client certificate required`, the battery-10 fapi1 live
+  finding). The conformance seed therefore registers a THIRD jwks
+  client family for those cells - `cert-fapi1-pk`
+  (`sender_constrain:"any"`, the profile gate governs) - while
+  `cert-fapi2-mtls-pk` (`sender_constrain:"mtls"`) serves the FAPI2
+  mtls-sender cell and `cert-fapi2-mtls` (self_signed cert auth,
+  `sender_constrain:"mtls"`) serves the CERT-auth cells; the cross
+  cells keep dpop. The FAPI1 spec's pk cells read the fapi1-pk
+  family.
+
+- **The rig seeds the REAL column per family (OC-38's rig
+  application).** The conformance seed (`conformance-seed.sh`) sets
+  `require_pkce` from the certification family's plan profile - the
+  same standards table the server-side flag encodes - with NO
+  post-`FLAGS` override line: a JSON later-key-wins override would
+  silently overwrite the per-family posture for every env. The rig
+  table the seed writes:
+
+  | rig family | profile | `require_pkce` | authority |
+  |---|---|---|---|
+  | fapi2, fapi2-signing | `fapi_2`, `fapi_2_message_signing` | `true` | FAPI2-SP mandates PKCE unconditionally on the authorization request |
+  | fapi1 | `fapi_1_advanced` | `false` | Part 2 §5.2.2-18 NOTE: PKCE rides the PAR transport only; the by-value happy flow carries no challenge |
+  | vci-issuer, vci-haip | `vci`, `vci_haip` | `true` | the wallet cells always push S256 challenges (the issuance code flow is challenge-carrying end-to-end) |
+  | smoke, oidc-basic, oidc-config, oidc-dynamic, logout | `standard` | `false` | plain OIDC Core: all FAPI flags off (runbook §9a.5 step 2) |
+  | implicit, hybrid | `standard` | `false` | the response-mode families ride the plain OIDC posture (§9a.25) |
+  | formpost | `formpost` | `false` | the Form Post OP profile is the plain OIDC posture (§9a.25) |
+  | sessionmgmt | `sm_session` | `false` | the Session-OP trio needs no flags (§9a.26) |
+  | fcl | `fcl` | `false` | the FCL surface rides the client registration, not a flag set (§9a.28) |
+  | ciba | `fapi_ciba` | `false` | the CIBA channel never touches the authorize endpoint; the plan's happy flows carry no code_challenge |
+  | oid4vp | `vp` | `false` | the verifier family rides the plain OIDC token posture (§9a.27) |
+
+  A stale seed line that mandates PKCE on the `standard`/`fapi_1_advanced`
+  families 400s every browser-driven happy flow at the authorize gate
+  (`invalid_request: PKCE code_challenge is required by the active
+  security profile` on the callback) - the exact regression class the
+  per-family `FLAGS` exist to prevent.
+
 - **The revocation cascade on the resource surface.** The code-replay
   revocation (RFC 6749 §4.1.2 - `crate::grants::revoke_by_id` on the
   detected replay) must hold EVERYWHERE the grant's tokens speak: the
@@ -2314,6 +3222,41 @@ deployed verifier is exercised through its own endpoints):
   "error_description": ...}` - the wallet parses any status as
   JSON) and the stored request is consumed either way (a negative
   cannot be replayed).
+  The `redirect_uri` answer carries the verification OUTCOME for the
+  OP-hosted landing: the redirect target embeds a single-use
+  `verification={token}` reference (a Valkey row `auth:vp:done:{token}` ->
+  the verified presentation's display facts - issuer, vct, the disclosed
+  claims, the verification timestamp - TTL 15 min). `GET
+  /wallet-verifier/done?verification={token}` (the OP-hosted verifier
+  landing when no OAuth redirect_uri drove the request) serves a REAL
+  success page - a small server-rendered HTML document displaying the
+  verified credential's contents (the OIDF suite's
+  `ExpectVerifierSuccessfulVerificationPage` requires a screenshot of
+  exactly this: "a page displaying the credential contents"). The
+  token resolves ONCE; an unknown/expired token renders the terminal
+  "verification not found" state (never a sign-in form - the landing
+  is a verifier surface, not the auth SPA). When an OAuth client
+  drove the request the landing stays out of the path: the redirect
+  keeps going to the client's `redirect_uri` with the downstream
+  `code` (the §8.2 contract).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as suite (wallet)
+    participant V as auth verifier surface
+    W->>V: GET/POST /oauth/vp/request/{id} (fetch the signed request object)
+    V-->>W: JWT typ=oauth-authz-req+jwt (x5c chain, dcql_query, nonce, response_uri)
+    W->>W: validate x509_hash(client_id) + signature + freshness
+    W->>W: mint vp_token (sd-jwt + kb-jwt, status list on suite URIs)
+    W->>V: POST response_uri (direct_post.jwt: JWE in the verifier's metadata keys)
+    V->>V: decrypt → verify kb-jwt (aud/nonce/sd_hash from cnf.jwk) + credential sig + status + DCQL
+    V->>V: store auth:vp:done:{token} -> {issuer, vct, claims, verified_at}
+    V-->>W: 200 {"redirect_uri": ".../wallet-verifier/done?verification={token}"}
+    W->>V: GET /wallet-verifier/done?verification={token} (the success page)
+    V-->>W: HTML - the verified credential contents - the suite screenshots this
+```
+
 - **The verifier metadata** (`/.well-known/openid-credential-verifier`)
   stays honest: the SINGLE client_id form used by the requests
   (`x509_hash` prefix under HAIP), the vp formats +
@@ -2332,26 +3275,21 @@ deployed verifier is exercised through its own endpoints):
   it a tenant user's own admin grant can never reach their env's
   admin endpoints).
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant W as suite (wallet)
-    participant V as auth verifier surface
-    W->>V: GET/POST /oauth/vp/request/{id} (fetch the signed request object)
-    V-->>W: JWT typ=oauth-authz-req+jwt (x5c chain, dcql_query, nonce, response_uri)
-    W->>W: validate x509_hash(client_id) + signature + freshness
-    W->>W: mint vp_token (sd-jwt + kb-jwt, status list on suite URIs)
-    W->>V: POST response_uri (direct_post.jwt: JWE in the verifier's metadata keys)
-    V->>V: decrypt → verify kb-jwt (aud/nonce/sd_hash from cnf.jwk) + credential sig + status + DCQL
-    V-->>W: 200 {"redirect_uri": "..."} (or 4xx reject: request consumed either way)
-```
-
-**Deliberate exclusions.** The verifier's mdoc/iso_mdl cells and the
-dc_api response modes stay OUT of the battery (no iso-mdl fixture
-machinery); the suite's `vp_profile=haip` + `sd_jwt_vc` +
-`direct_post.jwt` cell is the certifiable path driven. The wallet
-plan's alpha cells (`oid4vci-1_0-wallet-test-plan`) keep their
-existing discovery-entry run.
+**Response modes + credential formats (zero-gap target, OIDF-ALL-1/OIDF-ISO-1).**
+The verifier accepts BOTH response modes - `direct_post`/`direct_post.jwt`
+(the shipped path) AND `dc_api`/`dc_api.jwt` (the DC API presentation
+channel: the wallet sends the transaction response over the Digital
+Credentials API request/response session instead of the direct_post
+endpoint; the request object's `response_mode` + `dc_api_query` select
+it, and the `response_uri` answer resolves the same way). The verifier
+accepts BOTH credential formats - `sd_jwt_vc` (shipped) and
+`iso_mdl`/`mso_mdoc` (the mdoc DCQL cells; the issuance side gains the
+`mso_mdoc` credential-configuration format with its data elements and
+the verifier's `vp_formats_supported` advertises it). The catalog's
+four OID4VP+HAIP wallet cells (`sd_jwt_vc` x `direct_post.jwt` x
+`dc_api.jwt`, `iso_mdl` x `direct_post.jwt` x `dc_api.jwt`) all run
+green. The wallet plans' alpha cells (`oid4vci-1_0-wallet-test-plan`)
+keep their discovery-entry run.
 
 **Campaign verdict (OID4VP-1, wire-verified).** Both plans (the
 certifiable HAIP verifier plan + the alpha plain plan) run every
@@ -2361,6 +3299,140 @@ minimal-cnf-jwk, the request-uri (POST-method + fetched-twice) cells,
 the full negative battery (invalid KB-JWT signature/nonce/aud, the
 credential signature, the sd-hash, the iat windows, the revoked
 credential), and the present-without-status cell.
+
+**The ISO mDL verifier seat (OIDF-VPERMDL-1).** The HAIP verifier
+plan drives BOTH credential formats: the `sd_jwt_vc` cells mint the
+vp_token from the suite's wallet key + KB-JWT (the battery above),
+and the `iso_mdl` cell presents the SUITE's self-minted DeviceResponse
+- `CreateMdocCredential` builds the presentation from the suite's own
+pre-provisioned doc store (mDL/PhotoID/EU-PID documents, session
+transcript bound), the DCQL preset carries
+`meta.doctype_value` from the credential_type axis, and the
+presentation rides the same `direct_post.jwt` response. The VICAL
+checks the ISO_MDL variant adds (`SetupVicalFromConfiguration` ->
+`ValidateOwnMdocSigningChainAgainstVical`) ride
+`skipIfObjectsMissing(vical)` with an INFO-level skip - an absent
+VICAL config skips clean (the suite's own
+`RegisterVical` logs `No VICAL configured, skipping VICAL-based mdoc
+issuer trust checks`); the mdoc trust on the OP side stays the
+connection's `trusted_mdoc_ds` admission list (empty = the self-
+consistency fallback the §9a.29 DeviceResponse verifier already
+passes). The seat mirrors the wallet-role's iso_mdl cells
+(OIDF-ISO-1): no new platform surface, only the second plan create in
+the harness spec.
+
+**The DCQL format knob (the seat's request surface).** The seat
+EXPOSED a real platform constraint: the authorization request's
+`dcql_query` must be format-HOMOGENEOUS per variant - the suite's
+`CheckDCQLQueryCredentialFormatMatchesTestConfiguration` aborts when
+ANY served entry's format differs from the variant's (`iso_mdl` ->
+`mso_mdoc`, `sd_jwt_vc` -> `dc+sd-jwt`), and `CreateMdocCredential`
+presents from the FIRST mso_mdoc entry's `meta.doctype_value`. The
+creator's default mixed 3-entry query can never satisfy that check
+under a single variant. The fix is a per-request DCQL selection on
+the verifier-request creator: `POST
+/v1/auth/verifier/request?...&format={iso_mdl|sd_jwt_vc}` selects the
+entry set (`iso_mdl` -> the mDL + EU-PID mdoc entries, both doc types
+presentable from the suite's store; `sd_jwt_vc` -> the dc+sd-jwt PID
+entry), the format pin rides the pending record, and the SERVED
+request object (the wallet's `request_uri` fetch - the effective
+authorization request merges the served object's claims over the
+HTTP params, so the served object's dcql IS the cell's dcql) rebuilds
+its `dcql_query` from the SAME table - the creator and the fetch
+surface stay format-consistent. An unknown pin fails with `400`
+(loudly, never silently serving a query the format check would
+abort); the ABSENT pin keeps the mixed 3-entry query the wallet-app
+sign-in flow serves (the sd_jwt_vc verifier family's format check
+binds only modules that consumed the served object under that
+variant, so the mixed entries stay compatible with the green family).
+The harness passes the plan's pinned credential-format axis through
+`runModule` into the intake POST.
+
+**The mdoc transcript's response-encryption thumbprint.** The
+encrypted direct_post.jwt mdoc cells bind the JWE key into the
+transcript: the suite's `CreateVP1FinalVerifierIsoMdocRedirectSession
+TranscriptEncrypted` reads the verifier's `client_metadata.jwks`,
+selects the usable encryption key, and hashes its RFC 7638 thumbprint
+(RAW 32 bytes) into the `OpenID4VPHandover` HandoverInfo. The
+verifier-side re-derivation in `handle_mdoc_vp_response` binds the
+SAME thumbprint - the pending's `enc_pub_jwk` hashes via
+`sentin8::mdoc::jwk_thumbprint_raw` into the third HandoverInfo
+member (`null` only when the wallet chose an unencrypted form). A
+thumbprint-less re-derivation desynchronizes every encrypted-cell
+device signature.
+
+**The mdoc mint rounds its time cluster.** The MSO's `validityInfo`
+(`signed`/`validFrom`/`validUntil`) and the `issue_date`/`expiry_date`
+tdate elements derive from ONE rounded instant (truncated to the
+hour), matching the dc+sd-jwt mint's rule. Without the rounding the
+suite's `VCIEnsureCredentialTimeClaimsNotLinkable` /
+`VCIEnsureBatchTimeClaimsNotLinkable` (RFC 9901 / SD-JWT §9.5)
+WARNINGed at both the multiple-clients and the batch-issuance cells:
+two same-dataset credentials minted moments apart carried a
+high-entropy, near-identical time cluster that let a verifier
+correlate them.
+
+**Discovery advertises every credential scope.** `scopes_supported`
+lists the mdoc configurations' scopes (`eudi.pid.mdoc.1`,
+`mdl.mdoc.1`) alongside the dc+sd-jwt ones. A scope the suite requests
+but discovery omits raises
+`CheckDiscEndpointScopesSupportedContainsRequestedScopes`
+(RFC8414-2 / OIDCD-3) - it did, for `eudi.pid.mdoc.1` on the
+`vci_haip` posture, where the FAPI2 client family runs under the mdoc
+cell's scope.
+
+**Bootstrap plans are deleted once they have served.** The VP
+wallet battery mints its test credentials through a *bootstrap* VCI
+wallet plan (`oid4vci-1_0-wallet-test-plan`): the plan exists only to
+run ONE module - `...-test-credential-issuance` - against the emulated
+issuer, so the holder's vault receives a fresh credential before the
+cells run. The plan's other three modules (notification, scopes,
+batch issuance) are never meant to run, so its summary reads
+`1 passed / 3 not run` forever. On a certification submission that
+reads as an unfinished run: the reviewer sees an `oid4vci-1_0-wallet-test-plan`
+with three "not run" segments and no plan on which every module
+reached terminal. The bootstrap plan's lifecycle therefore ends with
+`DELETE /api/plan/<id>` in the spec's teardown - it is scaffolding,
+not a certification artefact. The cells' own plans (4 per
+`oid4vp` wallet battery, 3 per VCI wallet battery) stay, because they
+are the plans the reviewer certifies.
+
+**The DCQL query is ENFORCED at the response endpoint.** The verifier
+MUST reject a presentation that verifies cryptographically but does
+not answer the request's query (OID4VP-1final §6.4 / §6.4.1). Both
+presentation branches enforce it against the pending record's
+format-pinned DCQL (`verifier_dcql_entries`):
+
+- **dc+sd-jwt**: the presented credential's `vct` MUST appear in the
+  matching entry's `meta.vct_values`, and the presentation MUST
+  disclose at least ONE of the query's requested claim paths (the
+  suite's PID legitimately omits the optional `acr`, so requiring
+  every requested claim would reject a conformant presentation -
+  OID4VP's violation is disclosing NO requested claim). A mismatch is
+  the `401 invalid_token` verdict; the suite's `wrong-vct` negative
+  module is the regression proof.
+- **mso_mdoc**: the presented document's `docType` MUST equal the
+  entry's `meta.doctype_value`, and every DCQL-requested element MUST
+  be disclosed. The suite's `wrong-vct`/`invalid-sd-hash` cells and
+  the mdoc trust chain exercise the same seam.
+
+Without this enforcement the verifier accepted any cryptographically
+valid credential regardless of what was requested (an authorization
+defect a screenshot revealed: the rejection page rendered the honest
+verdict "accepted"). The DCQL is derived from the pending record's
+`credential_format` pin, so the creator, the served request object,
+and the response-side check share ONE table.
+
+**The mdoc pending resolution on the encrypted path.** The OIDF
+wallet's `VP1FinalEncryptVPResponse` posts ONLY the form field
+`response=<JWE>` to the response_uri - NO `state` parameter. The
+encrypted branch resolves the pending request by the JWE envelope's
+`kid` alias (the `auth:vp:jwekid:{kid}` record the creator
+registered): `decrypt_vp_jwe` returns the resolved pending WITH the
+opened vp_token, and `handle_mdoc_vp_response` consumes it directly.
+The unencrypted `state`-carrying wallet flow keeps its resolution
+path. The envelope's kid alias clears on decrypt (single-use); the
+nonce alias stays registered for the sd-jwt branch's own resolution.
 
 **RICAL (ISO/IEC 18013-5 Annex F.3.2).** The conformance rig publishes
 a Reader Issuer CA List - a COSE_Sign1 (ES256, x5chain label 33) over
@@ -2377,6 +3449,335 @@ validation chain evaluates: register, parse, COSE signature, signer
 certificate, structure (the Annex F.3.2 shape), the request object
 chain against the reader CA, and the matched entry's trust
 constraints.
+
+### 9a.28 Front-Channel Logout OP (the former exclusion, closed)
+
+OIDC Front-Channel Logout (FCL) 1.0 - the logout session-signaling
+channel that sends the user's browser through per-client logout
+iframes. The platform implements the full OP-side contract:
+
+- **Client registration**: the DCR/admin surface accepts
+  `frontchannel_logout_uri` (https required, no query components per
+  FCL 2/4 - the suite's negative modules reject a URI with a query
+  string) and `frontchannel_logout_session_required` (the per-client
+  `sid` demand). The grant row + the admin UI carry both fields.
+- **Discovery**: `frontchannel_logout_supported: true` and
+  `frontchannel_logout_session_supported: true` ride the discovery
+document (`CheckDiscEndpointFrontchannelLogoutSupported` + the session
+variant read exactly these).
+- **The logout endpoint**: after the RP-initiated logout resolves, the
+  OP's logout landing page embeds an `<iframe src=` per registered
+  client with a `frontchannel_logout_uri` - the iframe URL carries
+  `iss` (the issuer) and, when the client demands it
+  (`frontchannel_logout_session_required` or the client registered a
+  session-bearing logout), the `sid` of the logged-out session. The
+  iframes ride the OP-hosted logout-done page (a server-rendered page,
+  the same shape as the verifier landing - never the SPA shell).
+- **The `sid` claim**: the ID token carries `sid` for clients whose
+  registered logout URI requires it (the same session-identifier plane
+  the back-channel logout token uses, §9a.26).
+- **The certification plan**
+  (`oidcc-frontchannel-rp-initiated-logout-certification-test-plan`)
+  runs over the `cert-fcl` env: discovery verification, the
+  frontchannel-logout happy flow (the logout lands the iframes), the
+  session-required negative (a client with
+  `frontchannel_logout_session_required` must receive `sid`), and the
+  bad-logout-uri negative (a URI with a query string is rejected at
+  registration).
+
+**Phishing posture.** The iframe URLs are EXACTLY the clients'
+registered `frontchannel_logout_uri` values (registered https, exact
+string) - the OP never redirects the browser to an unregistered URL,
+and the `iss` parameter lets each RP verify the iframe call's origin
+(FCL 5.2). The iframe surface is the spec's own contract; the former
+tracking-surface objection is mitigated by the same rules the
+specification mandates (https-only, exact-match registration,
+no third-party cookies - the iframes are first-party to the OP host).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as user browser
+    participant RP as RP (frontchannel_logout_uri)
+    participant OP as auth logout surface
+    U->>OP: GET /oauth/logout (id_token_hint / client_id)
+    OP->>OP: resolve the session (sid) + the client's FCL row
+    OP-->>U: the logout-done page (server-rendered) embedding<br/>an iframe per FCL-registered client
+    U->>RP: iframe src=frontchannel_logout_uri?iss=...&sid=...
+    RP->>RP: validate iss + sid, clear the RP session
+    U->>U: (post-logout redirect per the RP-initiated flow)
+```
+
+### 9a.29 The mdoc credential format - mso_mdoc issuance + iso_mdl presentation (OIDF-ISO-1)
+
+The ISO/IEC 18013-5/-7 closure of the last format exclusion: the
+platform issues `mso_mdoc` credentials under OID4VCI and accepts
+`iso_mdl` presentations under OID4VP. The wire engine is the
+platform-shared `sentin8::mdoc` crate (sdk DESIGN.md §8b) - auth holds
+the ROLES, never a second engine (the wallet8 vertical and every
+vertical wallet import the same crate through the facade).
+
+**The mdoc issuance surface.** The issuer metadata carries the
+`mso_mdoc` configurations beside the dc+sd-jwt families: `format:
+"mso_mdoc"`, `doctype` (REQUIRED - the suite's
+`EnsureMdocDocTypeMatchesCredentialConfiguration`), `cose_key` binding,
+INTEGER COSE algs (`credential_signing_alg_values_supported: [-7]`),
+the `jwt` proof type (ES256). The minted credential is the
+`IssuerSigned` structure (unpadded base64url): the MSO binds the
+PROOF's key (RFC 7638 thumbprint equality -
+`VCIEnsureMdocDeviceKeyMatchesProofKey`), the namespaces carry the
+doctype's mandatory element set from the user's OIDC profile, the
+validity window rides tdate (`Z`, second precision), and the
+`issuerAuth` COSE_Sign1 (alg -7) carries the env's DS certificate as
+the `x5chain` (the HAIP-X5C-1 leaf-matched signing key). The 18013-7
+`status` member is the shared status-list herd pointer
+(`status_list {idx, uri}`). The credential response renders the
+`credentials` array entries with `format: "mso_mdoc"`.
+
+**The iso_mdl presentation surface.** The verifier's
+`vp_formats_supported` advertises `mso_mdoc` with INTEGER
+`issuerauth_alg_values/deviceauth_alg_values` (the key name is
+`mso_mdoc`, NOT `iso_mdl` - the suite's
+`VP1FinalValidateVpFormatsSupportedInClientMetadata`). The DCQL query
+carries the mdoc credential entries: `meta.doctype_value` (the DCQL
+meta key - the metadata key `doctype` differs) + 2-element claim
+paths `[namespace, elementIdentifier]`. The response endpoint accepts
+the DCQL object form - `vp_token` as a JSON object keyed by the
+credential id, each value an array of unpadded-base64url DeviceResponse
+documents - resolved by the `state` parameter (the mdoc flow has no KB
+JWT; the pending-request alias `auth:vp:state:{state}` names the
+request). The verification chain: the x5chain leaf against the
+wallet connection's trusted issuers, the issuerAuth COSE_Sign1
+signature, the valueDigests coverage of every disclosed item, the
+EMPTY deviceSigned elements (`EnsureMdocDeviceSignedElementsEmpty`),
+and the device signature over the B.2.6.1 session transcript
+(`["OpenID4VPHandover", SHA-256([client_id, nonce, jwkThumbprint|null,
+response_uri])]`). The outcome mirrors the sd-jwt path: the verifiable
+session + the downstream code.
+
+**The dc_api response modes.** The request-object `response_mode`
+`dc_api`/`dc_api.jwt` selects the Digital Credentials API session
+channel (OID4VP 1.0 Final App. A): the browser-mediated
+`requestCredential` flow where the wallet posts the authorization
+response to the session's submit URL. The dc_api transcript is the
+B.2.6.2 form (`["OpenID4VPDCAPIHandover", SHA-256([origin, nonce,
+jwkThumbprint|null])]` - `origin`, not client_id) and the KB JWT's
+`aud` is `origin:<origin>`. The wallet-role certification cells (the
+`oid4vp-1final-wallet-haip-test-plan` dc_api/dc_api.jwt variants) are
+what the wallet8 vertical's reference wallet certifies against.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as Wallet (wallet8 SDK)
+    participant A as auth issuer
+    participant V as auth verifier
+    W->>A: OID4VCI proof (P-256 JWK, c_nonce)
+    A->>A: MSO mint (deviceKey = proof key, valueDigests)
+    A-->>W: credentials[{format: mso_mdoc, credential: IssuerSigned b64}]
+    Note over V,W: later - the presentation
+    V->>W: DCQL query (mso_mdoc, meta.doctype_value)
+    W->>W: selective disclosure by digestID
+    W->>W: DeviceResponse + deviceSignature(transcript)
+    W->>V: vp_token {cred-id: [DeviceResponse b64]}
+    V->>V: x5chain trust + MSO digests + device sig
+    V-->>W: {redirect_uri} (the session outcome)
+```
+
+**The wire-level closure the certification cells fixed.** The battery
+(the `oid4vp-wallet` family, all four cells green) surfaced the forms
+the §9a.29 summary understated, now canonical:
+
+- The vp_token DeviceResponse is the ISO MAP form
+  (`{version, documents, status}`) with the document carrying
+  `deviceSigned.deviceAuth.deviceSignature` - a DETACHED COSE_Sign1
+  whose DA array's 4th element is the TAGGED DeviceNameSpaceBytes
+  (`#6.24(bstr(...))`, not the decoded map) and whose session
+  transcript rides RAW; the engine contract is sdk DESIGN.md §8b.
+- The session transcript heads are MINIMAL canonical CBOR - every
+  member the verifier re-derives byte-exactly (the non-minimal
+  17-char tstr head broke the device signature; the fix lives in the
+  engine, both sides derive one shape).
+- The credential trust anchor for the mdoc presentation chain is the
+  ISSUING IACA of the mint - in the certification cells the suite's
+  mock issuer mints under its own IACA (served at
+  `/mdoc-iaca-root.pem`), so the wallet-side config names THAT root
+  as the top-level `credential_trust_anchor_pem` test-config member
+  (the chain validator reads env key `credential_trust_anchor_pem`;
+  the VICAL path takes precedence when a VICAL is configured).
+- The response-encryption JWK in `client_metadata.jwks` may omit
+  `use` - the encrypted-handover form still covers it (the B.2.6
+  HandoverInfo thumbprint rule, sdk DESIGN.md §8b).
+- The 6.4.1 disclosure rule: the wallet releases exactly the DCQL
+  selected claim paths, and a claims-LESS DCQL query releases
+  NOTHING (the claims filter lives in the engine's
+  `filter_issuer_signed`, sdk DESIGN.md §8b).
+
+### 9a.30 The skip-closure surfaces (CLAIMS-A) - the missing-claims inventory
+
+Source: `missing-claims.md` - the full extraction over the battery's
+874 module logs (7,815 `Skipped evaluation` INFO entries). Category A
+(the ~3,000 real platform gaps) closes here in seven surfaces, each
+keyed to the OIDF conditions it arms. The harness/registration items
+(Category B) belong to the rig; the variant conditionals (Category C)
+are the suite's own skipIf gates - not platform work.
+
+#### 9a.30.1 The client-attestation challenge endpoint (`challenge_endpoint`, A1 - 1,224 items)
+
+The HAIP client-attestation flow (`OAuth2-ATCA07-8`) needs the
+challenge bootstrap. Spec source: draft-ietf-oauth-attestation-based-
+client-auth-12 §6.3 (the challenge endpoint), §7.4 (the error
+contract), §15.2 (the `challenge_endpoint` metadata registration).
+
+- **Route**: `POST /oauth/attestation-challenge` - the spec's
+  request method is POST (§6.3: "A request for a Challenge is made by
+  sending an HTTP POST request"). Unauthenticated by design: the
+  endpoint is a nonce fountain; enforcement is the PoP re-check at
+  the token family.
+- **Response**: `200 application/json` + `Cache-Control: no-store`
+  (§6.3 MUST) with the single REQUIRED member
+  `attestation_challenge: "<uuid>"` (§6.3's exact response
+  parameter name - NOT `challenge`; the suite's unknown-field check
+  rejects extra members). The record's lifetime is the valkey TTL
+  (300s); no `expires_in` member (the spec permits additional data
+  but the suite's response-shape check is strict).
+- **Challenge lifecycle**: a Valkey record
+  `auth:attestation:challenge:{challenge}` (TTL 300s) storing the
+  requesting `client_id` (from the attestation JWT's `sub`, best
+  effort) - the PoP verify path (§7.2 rule 5) gains the challenge
+  branch: a PoP carrying a `challenge` claim MUST resolve to a live
+  record (unknown/expired = reject), consumed single-use (GETDEL);
+  a record bound to a different client_id is rejected. A PoP with
+  NO challenge claim passes untouched (the claim is OPTIONAL per
+  §5.1 - the platform's local policy, §6: challenges are accepted
+  when present, not mandatory).
+- **Error contract (§7.4)**: when the PoP's challenge fails
+  verification, the token endpoint answers `400` with
+  `error: use_attestation_challenge` + a FRESH challenge in the
+  `OAuth-Client-Attestation-Challenge` response header - the
+  spec-true retry path a certified client expects. The bare
+  `401 invalid_client` stays only for the non-challenge failure
+  surfaces (typ/aud/signature).
+
+#### 9a.30.2 SD-JWT VC type metadata (A2 - 1,088 items)
+
+`SDJWTVC-6.x/7/9` (draft-ietf-oauth-sd-jwt-vc-12): a `vct` value that
+is an HTTPS URL resolves to its Type Metadata document by GET (§6.3.1);
+the `vct#integrity` claim carries the W3C-SRI `sha256-<base64>` hash.
+
+- **vct as a URL**: the credential configurations' `vct` becomes the
+  platform's HTTPS type-metadata URL
+  (`{issuer}/oauth/vci/vct/{slug}` - e.g.
+  `.../oauth/vci/vct/eudi-pid-1`), which is what the suite's
+  `VCIFetchSdJwtVcTypeMetadata` follows. (The historical URN
+  `urn:eudi:pid:1` remains an ecosystem alias inside the document and
+  the minted credential's semantic identity; the URL form is the
+  retrieval addressable.)
+- **Route**: `GET /oauth/vci/vct/{slug}` - `200 application/json`
+  when the slug matches a configured credential family; `404`
+  otherwise. The document is served cacheable (the platform's TLS +
+  the issuer signature over the credential carry the trust; §6.3.4
+  allows indefinite caching when integrity is pinned).
+- **Document structure (§6.2 exactly)**: `vct` (the URL - REQUIRED),
+  `name`, `description` (OPTIONAL), `extends` (absent - the base PID
+  type extends nothing; a circular `extends` is forbidden §10.3),
+  `display` (array of `{locale, name, description}` objects - `locale`
+  REQUIRED per §8), `claims` (array of
+  `{path, display, mandatory, sd, svg_id}` entries - the draft's
+  EXACT claim-metadata property names, §9: `sd` ∈
+  `always|allowed|never` (the selective-disclosure flag; RECOMMENDED
+  `always`/`never` per §9.4), `mandatory` boolean (§9.3),
+  `path` the non-empty claim-path array (§9.1), `display` per-claim
+  locale objects with REQUIRED `label` (§9.2)).
+- **Single source (no drift)**: the `claims` array is GENERATED from
+  the same claim catalog the mint uses - every disclosable claim the
+  minted PID carries (`given_name`, `family_name`, `birthdate`,
+  `address.*`, `nationalities`, ...) gets its entry with
+  `sd: "always"` (matching the mint's actual selective disclosure) and
+  `mandatory: true` for the claims every PID carries.
+- **Integrity (§7)**: the credential's `vct#integrity` claim carries
+  `sha256-<standard-base64 of the SHA-256 over the served document>`;
+  the served bytes are deterministic (one JSON serialization), so the
+  minted credential pins the hash and the suite's
+  `VCIVerifyTypeMetadataIntegrity` (SDJWTVC-9.5) verifies it against
+  the fetched document.
+
+#### 9a.30.3 RFC 9396 authorization_details echo (A3 - 496 items)
+
+`OID4VCI-1FINAL-6.2/5.1.1`, `RFC9396-7`: the authorize request's
+`authorization_details` (already parsed, validated, and PAR-stored)
+must survive to the token response as the `authorization_details`
+member, with `credential_identifiers` per the OID4VCI conventions.
+
+- **Code record**: the valkey `auth:authcode:{code}` payload gains
+  `authorization_details` (verbatim, already-validated) - the code
+  is the state carrier between authorize and token.
+- **Token response**: `TokenResponse` gains
+  `authorization_details: Option<Value>` (skip_serializing when
+  absent - the plain OIDC families see no change) + the derived
+  `credential_identifiers` per detail whose `type` is
+  `openid_credential`: `[{"credential_configuration_id": <the
+  detail's "credential_configuration_id" or the type's id>}]` -
+  STABLE across token responses (the suite's
+  `VCIEnsureCredentialIdentifiersUnchangedAcrossTokenResponses`
+  compares the code-flow response with the deferred/batch
+  re-issuance response - both derive from the same code record).
+- The CIBA and device paths ride the same details (stored in the
+  CIBA/device record at request time).
+
+#### 9a.30.4 The credential endpoint's FAPI interaction-id echo (A4 - 64 items)
+
+`FAPI2-IMP-2.1.1`: the OID4VCI credential (resource) endpoint
+response carries `x-fapi-interaction-id` - echoing the request's
+header value, or a fresh UUID when absent. The userinfo surface
+(`userinfo_json`) already implements exactly this pattern; the
+credential endpoint's response construction gains the same pair
+(echo-or-fresh) on BOTH the success and the deferred-credential
+response paths.
+
+#### 9a.30.5 Discovery: userinfo_signing_alg_values_supported everywhere (A5 - 15 items)
+
+The advertisement exists today only for the non-FAPI profiles
+(`if profile.require_par || require_mtls -> None`). The FAPI plans'
+`FAPI2CheckDiscEndpointUserinfoSigningAlgValuesSupported` /
+`FAPICheckDiscEndpointUserinfoSigningAlgValuesSupported` run when the
+member is PRESENT: the list becomes unconditional
+(`[active_signing_alg, "ES256", "PS256", "none"]`) - an empty
+response set is a discovery lie; the honest list is the family the
+OP actually signs with. (The FAPI `none` question does not arise -
+`none` is listed because the signed-userinfo family's plain cells
+register it; FAPI never REQUESTS `none`.)
+
+#### 9a.30.6 Discovery: acr_values_supported (A6 - 8 items)
+
+`acr_values_supported: ["urn:certification:idp:aal1"]` (the value
+the id_token's `acr` claim actually carries - the certification
+profile's achieved context, §9a.11) - advertised unconditionally:
+the claim's emitted value must be discoverable
+(`FAPICIBAValidateIdTokenACRClaims` resolves it).
+
+#### 9a.30.7 The verifier request object's verifier_info + PKCE (A7 - 65 items)
+
+`OID4VP-1FINAL-5.1` + `RFC7636-4.3`: the OID4VP verifier's signed
+request objects (the `/v1/auth/verifier/request` creator in
+wallet.rs) gain two members the suite's extraction conditions
+require:
+
+- **`verifier_info`** (SIOPv2 `client` metadata object): the
+  verifier's human-facing identity - `{"name": "Sentin8 Verifier",
+  "purpose": ["identity presentation verification"], "logo_uri":
+  null-omitted}` - inserted at the request object's top level next
+  to `client_metadata` (the suite's
+  `ExtractVerifierInfoFromAuthorizationRequest` +
+  `ValidateVerifierInfo` + the unexpected-parameter check).
+- **`code_challenge` + `code_challenge_method: "S256"`**: the
+  verifier's authorization-code-flow leg (the request object rides
+  the wallet's authorize round-trip; the code_challenge binds the
+  eventual token exchange). The verifier generates a fresh PKCE
+  pair per request; the challenge's verifier lives in the pending
+  record (valkey) and the eventual token exchange verifies it
+  (the suite's
+  `EnsureAuthorizationRequestContainsPkceCodeChallenge`).
 
 ---
 
@@ -2429,7 +3830,7 @@ link resolves in §12.
 | Family | Routes | Spec anchors |
 |---|---|---|
 | Discovery | `/.well-known/openid-configuration`, `/.well-known/oauth-authorization-server`, `/.well-known/jwks.json`, `/.well-known/webfinger`, `/.well-known/openid-credential-issuer`, `/.well-known/openid-credential-verifier`, `/openapi.json` | OIDC Discovery §2/§3, RFC 8414, RFC 7517, RFC 7033, OID4VCI §11.2, OID4VP §11 |
-| Authorization | `/oauth/authorize` (GET), `/oauth/authorize/continue`, `/oauth/login` (GET+POST), `/oauth/par` (POST), `/oauth/vp/request/{id}` (GET+POST), `/oauth/vp/response` (POST), `/v1/auth/verifier/request` (POST), `/v1/auth/wallet/metadata` (GET) | RFC 6749 §4.1, RFC 7636, RFC 9126, RFC 9101, JARM, OID4VP §5, OID4VCI §13.3 |
+| Authorization | `/oauth/authorize` (GET), `/oauth/authorize/continue`, `/oauth/login` (GET+POST), `/oauth/par` (POST), `/oauth/vp/request/{id}` (GET+POST), `/oauth/vp/response` (POST), `/wallet-verifier/done` (GET - the OP-hosted verifier success page), `/v1/auth/verifier/request` (POST), `/v1/auth/wallet/metadata` (GET) | RFC 6749 §4.1, RFC 7636, RFC 9126, RFC 9101, JARM, OID4VP §5, OID4VCI §13.3 |
 | Token / introspection / revocation | `/oauth/token`, `/oauth/introspect`, `/oauth/revoke`, `/mtls/oauth/token`, `/mtls/oauth/revoke` | RFC 6749 §3.2/§6, RFC 7662 + RFC 9701, RFC 7009, RFC 8705, RFC 8693, RFC 8628 (incl. `/oauth/device`+`/device/verify`), CIBA poll grant |
 | Userinfo / logout | `/oauth/userinfo` (GET+POST), `/oauth/logout`, `/oauth/backchannel-logout` | OIDC Core §5.3.1, OIDC RP-Initiated Logout, OIDC Back-Channel Logout |
 | Session | `/oauth/check-session` (GET), `/oauth/check-session/iframe` | OIDC Session Management §3.3 (§9a.26) |

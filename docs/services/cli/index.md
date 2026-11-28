@@ -1,7 +1,11 @@
 ---
-sidebar_position: 20
+sidebar_position: 1
+title: "sentin8-cli - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-cli/edit/main/PRODUCT.md
 ---
-
 # sentin8-cli - Platform Bootstrap & Enrollment
 
 The operator's starter: database bootstrap, vertical initialization
@@ -35,9 +39,4 @@ schema changes rewrite the init SQL and re-run `init`.
 ## Full documentation
 
 The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/cli/) - the maintainer's README in the consolidated reference section.
 

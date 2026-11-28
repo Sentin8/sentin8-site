@@ -1,7 +1,11 @@
 ---
-sidebar_position: 8.5
+sidebar_position: 1
+title: "Sentin8:Push - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-push/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Push - Push Delivery Adapter
 
 Push delivery for every Sentin8 client: a device registry, live delivery
@@ -62,11 +66,3 @@ Push chooses the transport per device, in this order:
 - One tenant's devices and deliveries are never visible from another's
   context, enforced by database row-level security.
 
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - wire-level detail, tables, and every diagram.
-- [Business rules (BRD)](business) - capabilities, rules, acceptance criteria.
-- [Security](security) - the platform security model.
-- [Overview (repo README)](/docs/reference/push/) - the maintainer's README in the consolidated reference section.

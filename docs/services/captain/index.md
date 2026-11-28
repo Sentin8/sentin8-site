@@ -1,7 +1,11 @@
 ---
-sidebar_position: 19
+sidebar_position: 1
+title: "Sentin8:Captain - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-captain/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Captain - Process Supervisor
 
 The starter that runs the fleet: health-gated tier spawning (the DAG
@@ -38,9 +42,4 @@ Captain's own REST surface (`POST /v1/captain/instances`,
 ## Full documentation
 
 The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/captain/) - the maintainer's README in the consolidated reference section.
 

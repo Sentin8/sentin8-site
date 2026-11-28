@@ -1,7 +1,11 @@
 ---
-sidebar_position: 4
+sidebar_position: 1
+title: "Sentin8:Acme - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-acme/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Acme - Internal Certificate Authority
 
 The platform's internal ACME certificate authority (RFC 8555): it mints
@@ -42,13 +46,4 @@ public Web PKI does not yet issue ML-DSA-65 leaf certificates
 everywhere. Owning the CA lets every connection in the fleet - and the
 data planes - run hash-based signatures today, with no classical
 fallback anywhere.
-
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/acme/) - the maintainer's README in the consolidated reference section.
 

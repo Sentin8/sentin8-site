@@ -1,7 +1,11 @@
 ---
-sidebar_position: 2
+sidebar_position: 1
+title: "Sentin8:Auth-UI - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-auth-ui/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Auth-UI - The Identity App
 
 The user-facing identity surface: sign-in, sign-up, consent,
@@ -25,9 +29,4 @@ derived from the platform's uniform hierarchy.
 ## Full documentation
 
 The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/auth-ui/) - the maintainer's README in the consolidated reference section.
 

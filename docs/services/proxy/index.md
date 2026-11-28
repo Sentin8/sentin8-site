@@ -1,7 +1,11 @@
 ---
-sidebar_position: 5
+sidebar_position: 1
+title: "Sentin8:Proxy - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-proxy/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Proxy - Single Ingress (L4 SNI Router + L7 Bridge)
 
 The one ingress for the whole fleet: a raw-TCP L4 SNI router that
@@ -35,13 +39,4 @@ registry.
 
 The data plane is a raw TCP accept loop - no routes, no tokens: the TLS
 handshake *is* the identity.
-
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/proxy/) - the maintainer's README in the consolidated reference section.
 

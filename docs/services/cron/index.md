@@ -1,7 +1,11 @@
 ---
-sidebar_position: 13
+sidebar_position: 1
+title: "Sentin8:Cron - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-cron/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Cron - Distributed Scheduler
 
 Recurring and deferred work: schedules are declared at enrollment time
@@ -28,13 +32,4 @@ service's internal contract. Services never run their own schedulers.
 | `/v1/schedules/{id}` | DELETE | Shield `sentin8:cron:write` - soft delete |
 | `/v1/schedules/{id}` | PATCH | Shield `sentin8:cron:write` - pause/resume |
 | `/v1/internal/schedules/run` | POST | cert-bound owner workload - proxy-back execution |
-
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/cron/) - the maintainer's README in the consolidated reference section.
 

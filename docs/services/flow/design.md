@@ -22,8 +22,11 @@ and publishes lifecycle events through the DBX outbox path.
   (`sentin8_flow_seq_{key}`).
 - **Does NOT own**: the domain logic inside steps (proxy-back to owning
   services), schedule due-ness (driven externally by Sentin8:Cron), the
-  WASM modules (Sentin8:Func executes them), and event-triggered starts
-  (`event_triggers` is declared empty - starts are API-triggered).
+  WASM modules (Sentin8:Func executes them), event-triggered starts
+  (`event_triggers` is declared empty - starts are API-triggered), and
+  **model reasoning** - the agent loop lives in Sentin8:AI (§8 invariant
+  10). Flow executes the side effects an agent asks for, including the
+  human-approval wait a `ManualDecisionStep` provides.
 
 ```mermaid
 graph TD
@@ -253,6 +256,70 @@ Event types: `sentin8:flow:workflow:created|started|completed|failed|waiting|upd
 (payloads: `{workflow_id, logic_id, domain}` / `{workflow_id, state}` /
 `{workflow_id, current_step}` / `{workflow_id, rewind_to}`).
 
+### 4.1 Agent composition - the `agent_turn` step
+
+Multi-agent work inside the platform is a workflow, not a second execution
+engine. A sub-agent invocation is one step kind:
+
+```json
+{ "kind": "agent_turn",
+  "agent_name": "researcher",
+  "input": "$.task",
+  "output": "$.research",
+  "max_iterations": 6 }
+```
+
+The step opens (or reuses) a conversation owned by the workflow's caller,
+posts one turn to `POST /v1/conversations/{id}/turns` on Sentin8:AI, and
+records the returned assistant message as its output.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant E as flow engine
+    participant AI as sentin8:ai
+    participant DB as ai.conversations
+
+    E->>E: step kind = agent_turn
+    E->>AI: POST /v1/conversations (owner = workflow caller)
+    AI-->>E: conversation_id
+    E->>AI: POST /v1/conversations/{id}/turns
+    alt completed
+        AI-->>E: {run_id, stop_reason=completed, message}
+        E->>E: record output, advance
+    else awaiting_approval
+        AI-->>E: {run_id, stop_reason=awaiting_approval, approval_id}
+        E->>E: workflow state = waiting (resumable)
+    else error or budget
+        AI-->>E: {run_id, stop_reason}
+        E->>E: step failed (retry per policy)
+    end
+```
+
+**Decisions and their reasons.**
+
+- **One transcript owner per conversation.** The step never holds transcript
+  state; it passes ids. This preserves AI's invariant that conversation
+  history lives only in AI, and it means a retried step cannot fork history.
+- **The workflow's caller is the authority.** The turn executes under that
+  principal's token, so the sub-agent cannot exceed the workflow's own
+  authority. There is no workflow-scoped escalation.
+- **`awaiting_approval` maps to workflow `waiting`.** This is the whole
+  reason to compose rather than nest loops: a sub-agent that needs a human
+  decision pauses the durable workflow, which already owns waiting/resume
+  state and Cron-driven re-checking. A nested agent loop would have to
+  reinvent that.
+- **Budget is shared.** The turn charges the env and `agent:{name}` budgets,
+  so a workflow's total agent spend is bounded by the same caps as a direct
+  call. There is no separate workflow budget tree to keep in sync.
+- **`max_iterations` is a step-level ceiling that lowers, never raises, the
+  agent policy's `max_turns`.** A step cannot grant an agent more rope than
+  its own policy allows.
+- **Rejected alternative: a `sub_agent` tool kind in AI.** That would put
+  workflow state inside the agent loop, giving the platform two owners of
+  the same retry semantics. The step kind keeps durable state where it
+  already lives.
+
 ## 5. Cross-Cutting Concerns
 
 - **Authentication**: certificate-first `verify_cert_or_token` for
@@ -363,6 +430,19 @@ graph LR
    (TLS + platform CA); no static auth tokens in production paths (the
    static profile token is a fallback that scope-verifying owners
    reject).
+10. **Flow is not the model loop.** A workflow may call a model as a step
+    (an `HTTPStep` targeting Sentin8:AI, or a `BasicStep` running a Func
+    module that uses `ai_infer`), but the iteration that observes a tool
+    result and decides the next move belongs to Sentin8:AI's turn runner.
+    Two reasons: step config is static (no templating of a prior step's
+    output into a later request), and backward `next_step`/`branch:`
+    jumps have no iteration cap - an agent loop expressed here would be
+    unbounded and unaccounted. Flow contributes what it is good at:
+    durable execution, retries, and the `ManualDecisionStep` approval
+    pause (`POST /v1/workflows/{id}/resume`).
+11. **A resumed approval is a decision, not a re-plan.** `resume` appends
+    the decision to the last waiting step and continues the same logic;
+    it never rewrites earlier step results.
 
 ## 9. Testing Strategy
 
@@ -383,6 +463,26 @@ graph TD
 
 ## 10. Open Questions
 
+- **Backward jumps have no iteration cap.** `next_step` and `branch:`
+  targets may point backwards and the engine re-executes from there with
+  no counter. A bounded loop expression (a `LoopStep` with an explicit
+  `max_iterations`, or a per-workflow step-execution budget) is the
+  future shape if a genuine iterative workflow appears - it must arrive
+  with a hard cap and a recorded iteration count, not as an unbounded
+  jump.
+- **Step config is static.** `HTTPStep` uses `url`/`body` verbatim; there
+  is no `${step.output}` interpolation. Any workflow that needs a later
+  request shaped by an earlier result is expressed through a domain step
+  (proxy-back) or a Func module that reads `step_results` from its
+  context. Interpolation is deliberately absent: it would put a template
+  language in the engine's trust boundary. Dynamic behaviour belongs in
+  the owning service or a module.
+- **No logic registry.** `flow.workflows.logic` stores the whole
+  definition inline per instance; a tenant cannot publish a reusable
+  workflow by id and have callers reference it. A `flow.logics` table
+  with versioning would be the shape, and it would let an agent tool name
+  a stable `logic_id` rather than depend on the caller shipping the
+  definition.
 - Workflow create accepts an `idempotency_key` enforced by a unique partial
   index (`(env_id, logic_id, correlation_id) WHERE state='pending'` = create
   dedupe); the outbox produce rides the shared relay's row-id key.

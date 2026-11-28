@@ -1,7 +1,11 @@
 ---
-sidebar_position: 2
+sidebar_position: 1
+title: "Sentin8:Auth - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-auth/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Auth - Identity, OAuth/OIDC & Authorization Issuer
 
 The single identity plane: the only token issuer, the only JWKS
@@ -60,13 +64,4 @@ No `realm` exists: a platform operator, a bank teller, and a retail
 customer differ only by their RBAC assignments. Authorization is decided
 by Shield against live-resolved roles; the JWT `scope` claim pre-filters
 and feeds RLS - never decides.
-
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/auth/) - the maintainer's README in the consolidated reference section.
 

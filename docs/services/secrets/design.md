@@ -65,7 +65,7 @@ value-free by construction.
 | `handlers.rs` | Secret CRUD (`PUT/GET/DELETE`), rotate, history, reveal, resolve (`secrets://` / `sentin8-secrets://` / bare name), reads audit, maintenance (prune/re-encrypt), cron proxy-back (`/v1/internal/schedules/run`: expiry-scan + version-prune); `emit_event` (outbox with the caller's publisher identity); inline SQL (no separate store module). |
 | `admin_ui.rs` | RFW pages + admin CRUD + cross-env reveal/rotate (`resolve_env_id` requires admin roles for foreign envs). |
 | `config.rs` | Master key load (fail-closed panic; dev-mode ephemeral key with loud warning), prune window, dev mode flag. |
-| `auth.rs` / `policy.rs` / `server.rs` / `registration.rs` | Verify + raw-bearer extraction (publisher identity); Shield bridge; routes; self-description. |
+| `auth.rs` / `policy.rs` / `server.rs` / `registration.rs` | Certificate-or-bearer verification (platform workloads vs user/delegated callers) + raw-bearer extraction (publisher identity); Shield bridge; routes; self-description. |
 
 ```mermaid
 graph TD
@@ -223,8 +223,26 @@ previous_version}`), `:disabled` (`{secret_id, name}`) - values never.
 
 ## 5. Cross-Cutting Concerns
 
-- **Authentication**: bearer verify (JWKS); Shield enforced scope-mirror
-  (`secret:read|write|admin`); admin reveal narrows to the admin subset.
+- **Authentication**: two paths, both authorized by Shield's enforced
+  scope-mirror (`secret:read|write|admin`); admin reveal narrows to the admin
+  subset.
+  - **Certificate-first** (auth DESIGN §4.3f) on `POST /v1/secrets/resolve`: a
+    platform workload presents its Acme client certificate in the TLS
+    handshake; the TLS layer CA-verifies it and injects
+    `X-Sentin8-Client-Cert-Subject` (client-supplied copies are stripped), and
+    the boot-loaded workload map resolves that subject to its scopes. The
+    identity IS the certificate, so the resolve runs in the SYSTEM env and no
+    bearer token exists on the wire - this is how a service such as Sentin8:AI
+    resolves `secrets://ai/<name>` for a provider credential. An unenrolled or
+    disabled workload is a 401 (fail-closed), never a fallback to another
+    backend.
+  - **Bearer**: user and delegated callers keep their JWT; the token's
+    `env_id` claim selects the env and its live roles/scopes drive the
+    evaluation.
+
+  A request presenting neither credential is a 401. The workload map is loaded
+  at boot (fail-open with a warning when Valkey is unreachable: the bearer path
+  keeps serving while certificate callers fail closed until the next boot).
 - **Tenant resolution + RLS**: RLS context must accompany every tenant
   query; cross-env admin paths check platform/env-admin roles before
   addressing the foreign env (403 otherwise).

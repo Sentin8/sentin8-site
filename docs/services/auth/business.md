@@ -56,7 +56,7 @@ mint tokens or publish signing keys. The business value it delivers:
 | Consent grants | FAPI 2.0 standing consent records; tokens embed a grant id so revocation cascades |
 | Enterprise federation | OIDC and SAML connections for enterprise single sign-on |
 | Provisioning | Membership provisioning API (roles/groups/users into a target environment) used by Sentin8:Sys for org/env/app provisioning; SCIM Bulk |
-| Wallet credentials | OID4VCI-style credential issuance (config + identifier forms, nonce, batch), SD-JWT selective disclosure, key binding (incl. key attestation verification), status lists (revocation); OID4VP presentation verification (signed DCQL request objects, encrypted direct-post responses, key-binding + trusted-issuer + status checks) |
+| Wallet credentials | OID4VCI-style credential issuance (config + identifier forms, nonce, batch), SD-JWT selective disclosure, mdoc (ISO/mSO) credentials under the ISO 18013-5 certificate profile (document-signer certificates with the mdoc EKU + CRL-backed revocation, per-issuing-CA CRL publication), key binding (incl. key attestation verification), status lists (revocation); OID4VP presentation verification (signed DCQL request objects, encrypted direct-post responses, key-binding + trusted-issuer + status checks) |
 | Actor tokens | Time-boxed, fully audited delegated-actor tokens for admin-assistant (sentin8or) flows |
 | Webhooks | Webhook endpoint registry, signed (HMAC) delivery with retries, delivery attempt history |
 | Security profiles | Per-platform / per-org / per-env security profile configuration (FAPI 2.0 default) |

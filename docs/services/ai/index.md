@@ -1,7 +1,11 @@
 ---
-sidebar_position: 14
+sidebar_position: 1
+title: "Sentin8:AI - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-ai/edit/main/PRODUCT.md
 ---
-
 # Sentin8:AI - Platform AI Capability Layer
 
 AI with the same authorization discipline as everything else:
@@ -28,13 +32,4 @@ knowledge bases, and audit on every call.
 | `/v1/chat` | POST | Shield `sentin8:ai:chat` |
 | `/v1/documents` | POST/GET | Shield `sentin8:ai:documents:write` |
 | `/v1/documents/{id}` | DELETE | Shield `sentin8:ai:documents:write` |
-
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/ai/) - the maintainer's README in the consolidated reference section.
 

@@ -1,7 +1,11 @@
 ---
-sidebar_position: 12
+sidebar_position: 1
+title: "Sentin8:Flow - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-flow/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Flow - Durable Workflow Engine
 
 Multi-step business workflows with durable state, compensation, and
@@ -29,13 +33,4 @@ or park for operator action.
 | `/v1/workflows/{id}` | GET | Shield `sentin8:flow:read` |
 | `/v1/workflows/{id}/retry` | POST | Shield `sentin8:flow:write` - failed only |
 | `/v1/internal/steps/execute` | POST | cert-bound owner workload - step proxy-back |
-
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/flow/) - the maintainer's README in the consolidated reference section.
 

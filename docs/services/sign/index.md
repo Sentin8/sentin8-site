@@ -1,7 +1,11 @@
 ---
-sidebar_position: 11
+sidebar_position: 1
+title: "Sentin8:Sign - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-sign/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Sign - Electronic Signature Ceremonies
 
 The platform's signature ceremony engine: a signature request (documents
@@ -42,6 +46,4 @@ trust-service provider per environment.
 
 The complete detail lives in this product's sub-pages:
 
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
+

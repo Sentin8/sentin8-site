@@ -1,7 +1,11 @@
 ---
-sidebar_position: 15
+sidebar_position: 1
+title: "Sentin8:Sys - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-sys/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Sys - Platform Control Plane
 
 Domain truth for the platform: organizations, environments, the
@@ -35,13 +39,4 @@ membership (read-your-writes on the fundamental path).
 | Resolve | `GET /v1/resolve/hostname` | cert-bound M2M (`sentin8:sys:instances:read`) |
 | Audit | `POST /v1/audit`, `GET /v1/audit` | `sentin8:sys:audit:write` / read |
 | Admin (RFW) | `/v1/admin/ui/{page}`, `POST /v1/admin/{resource}` | Shield admin scopes |
-
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/sys/) - the maintainer's README in the consolidated reference section.
 

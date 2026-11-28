@@ -1,7 +1,11 @@
 ---
-sidebar_position: 3
+sidebar_position: 1
+title: "Sentin8:Bus - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-bus/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Bus - Durable Event Backbone
 
 The event plane: durable, audited, replayable domain events over
@@ -69,13 +73,4 @@ Payloads are self-contained envelopes: `event_type`, `env_id`,
 `subject_id`, `correlation_id`, `idempotency_key`, and the full domain
 snapshot the consumer needs - the less a consumer must call back, the
 fewer internal APIs exist.
-
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/bus/) - the maintainer's README in the consolidated reference section.
 

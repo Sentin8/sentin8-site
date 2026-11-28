@@ -1,7 +1,11 @@
 ---
 sidebar_position: 1
+title: "Sentin8:Dash - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-dash/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Dash - Admin Rendering Host
 
 The pure rendering host for every service's admin UI: Dash holds zero
@@ -36,9 +40,4 @@ contract (POST alias routes, Material Icons code points).
 ## Full documentation
 
 The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/dash/) - the maintainer's README in the consolidated reference section.
 

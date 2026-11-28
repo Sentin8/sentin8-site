@@ -1,7 +1,11 @@
 ---
-sidebar_position: 18
+sidebar_position: 1
+title: "Sentin8:Web - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-web/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Web - Flutter Web Static Host
 
 One process serves every Flutter web app in the platform: app
@@ -31,13 +35,4 @@ fallback.
 |---|---|---|
 | `/{app-slug}/**` | GET | hostname-derived; PQ-TLS in-process |
 | `/v1/app/runtime/context` (proxied) | GET | origin-bound |
-
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/web/) - the maintainer's README in the consolidated reference section.
 

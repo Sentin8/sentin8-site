@@ -1,7 +1,11 @@
 ---
-sidebar_position: 8
+sidebar_position: 1
+title: "Sentin8:Post - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-post/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Post - Multi-Channel Message Delivery
 
 Outbound messaging: email, SMS, push notifications, and webhooks -
@@ -29,13 +33,4 @@ every channel; delivery failures queue and retry, never silently drop.
 | `/v1/templates` | GET/POST | Shield `sentin8:post:templates:write` |
 | `/v1/messages` | GET | Shield `sentin8:post:read` - delivery status |
 | `/v1/inbox` | GET (SSE) | session - live feed for the signed-in subject |
-
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/post/) - the maintainer's README in the consolidated reference section.
 

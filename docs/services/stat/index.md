@@ -1,7 +1,11 @@
 ---
-sidebar_position: 10
+sidebar_position: 1
+title: "Sentin8:Stat - Product guide"
+sidebar_label: "Product guide"
+mdx:
+  format: md
+custom_edit_url: https://github.com/Sentin8/sentin8-stat/edit/main/PRODUCT.md
 ---
-
 # Sentin8:Stat - Metrics & Analytics Service
 
 Operational truth: every service publishes telemetry through MemBus
@@ -26,13 +30,4 @@ it. No direct cross-service HTTP telemetry calls exist anywhere.
 | `/v1/metrics` | POST | MemBus telemetry ingest (`stat:telemetry`) - no HTTP surface |
 | `/v1/metrics` | GET | Shield `sentin8:stat:read` - query aggregated series |
 | `/v1/admin/ui/{page}` | GET | RFW admin pages |
-
-## Full documentation
-
-The complete detail lives in this product's sub-pages:
-
-- [Architecture (DDD)](design) - the full document, harvested from the unit's repository at build time.
-- [Business rules (BRD)](business) - the full document, harvested from the unit's repository at build time.
-- [Security](security) - the full document, harvested from the unit's repository at build time.
-- [Overview (repo README)](/docs/reference/stat/) - the maintainer's README in the consolidated reference section.
 
