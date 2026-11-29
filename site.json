@@ -328,37 +328,43 @@
       "slug": "bank8",
       "name": "Bank8",
       "accent": "#1B6CA8",
-      "summary": "Banking, payments & open banking - core ledger, ISO 20022 orchestration, FDX v6.5."
+      "summary": "Banking, payments & open banking - core ledger, ISO 20022 orchestration, FDX v6.5.",
+      "kind": "vertical"
     },
     {
       "slug": "openfin8",
       "name": "OpenFin8",
       "accent": "#0E7C66",
-      "summary": "The open-finance vertical: consent-first open banking adapters; bank8 composes the OpenFin8:CA provider role."
+      "summary": "The open-finance vertical: consent-first open banking adapters; bank8 composes the OpenFin8:CA provider role.",
+      "kind": "vertical"
     },
     {
       "slug": "wallet8",
       "name": "Wallet8",
       "accent": "#F8B64C",
-      "summary": "Digital wallet - OID4VCI issuance, OID4VP presentation, sealed credential vault, device-bound proofs."
+      "summary": "Digital wallet - OID4VCI issuance, OID4VP presentation, sealed credential vault, device-bound proofs.",
+      "kind": "vertical"
     },
     {
       "slug": "hotel8",
       "name": "Hotel8",
       "accent": "#C08A3E",
-      "summary": "Hospitality - PMS, POS, distribution, loyalty, upsell across properties."
+      "summary": "Hospitality - PMS, POS, distribution, loyalty, upsell across properties.",
+      "kind": "vertical"
     },
     {
       "slug": "exchange8",
       "name": "Exchange8",
       "accent": "#2E9B8F",
-      "summary": "Capital markets - matching engine, OMS, SOR, clearing, surveillance."
+      "summary": "Capital markets - matching engine, OMS, SOR, clearing, surveillance.",
+      "kind": "vertical"
     },
     {
       "slug": "trade8",
       "name": "Trade8",
       "accent": "#B85450",
-      "summary": "Trading - desk, router, risk, market data, bars, P&L."
+      "summary": "Trading - desk, router, risk, market data, bars, P&L.",
+      "kind": "vertical"
     },
     {
       "slug": "serv8",
@@ -366,25 +372,29 @@
       "accent": "#4A7C9B",
       "summary": "Service management - the governance core for agents and operators: catalogue with SLA/OLA commitments, ticketing with TTO/TTR/update clocks, CMDB and change, problem and ops, security operations, supplier and CSI registers.",
       "chip": "serv.sentin8.dev",
-      "href": "https://serv.sentin8.dev/"
+      "href": "https://serv.sentin8.dev/",
+      "kind": "extension"
     },
     {
       "slug": "bill8",
       "name": "Bill8",
       "accent": "#7B4FBF",
-      "summary": "Billing & payments - merchants, checkout, subscriptions, webhooks."
+      "summary": "Billing & payments - merchants, checkout, subscriptions, webhooks.",
+      "kind": "vertical"
     },
     {
       "slug": "email8",
       "name": "Email8",
       "accent": "#3E8FB0",
-      "summary": "Email - MTA, store, access, gate, webmail on the platform's security model."
+      "summary": "Email - MTA, store, access, gate, webmail on the platform's security model.",
+      "kind": "vertical"
     },
     {
       "slug": "health8",
       "name": "Health8",
       "accent": "#5FA85F",
-      "summary": "Health - in design; the eighth vertical of the platform."
+      "summary": "Health - in design; the eighth vertical of the platform.",
+      "kind": "vertical"
     }
   ],
   "crossrefs": []
