@@ -361,6 +361,14 @@
       "summary": "Trading - desk, router, risk, market data, bars, P&L."
     },
     {
+      "slug": "serv8",
+      "name": "Serv8",
+      "accent": "#4A7C9B",
+      "summary": "Service management - the governance core for agents and operators: catalogue with SLA/OLA commitments, ticketing with TTO/TTR/update clocks, CMDB and change, problem and ops, security operations, supplier and CSI registers.",
+      "chip": "serv.sentin8.dev",
+      "href": "https://serv.sentin8.dev/"
+    },
+    {
       "slug": "bill8",
       "name": "Bill8",
       "accent": "#7B4FBF",
