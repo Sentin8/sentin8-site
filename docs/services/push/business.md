@@ -51,6 +51,7 @@ The commercial drivers:
 | Provider optionality | A tenant can operate entirely without a third-party provider, on the live stream plus backlog replay | Regulated tenants |
 | Delivery visibility | An administrator can inspect recent deliveries and their outcomes for their own environment | Tenant administrators |
 | Device revocation | A user revokes a device registration, and delivery to it stops | Mobile clients, administrators |
+| Fleet identity | The service reports its own version and build on every health check, so the operator sees exactly which binary is running and can drain it before a downgrade-free upgrade | Platform operators |
 
 ### What the service does NOT own
 

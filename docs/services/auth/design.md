@@ -860,7 +860,7 @@ graph TD
   is prepared.
 - **The in-process rig mirror (`tests/oidf_*.rs`,).** `sentin8-auth-oidf`
   is the source of truth for WHAT the certification campaigns test; the
-  Rust layer asserts every campaign-observable wire BEHAVIOR directly
+  in-process layer asserts every campaign-observable wire BEHAVIOR directly
   (§9a.4 discovery honesty, §9a.14 request-object mandate table, §9a.16
   message-signing posture, §9a.19 attestation auth, §9a.22 reject
   channels, §9a.23 logout error surface) WITHOUT the suite, the rig, or a
@@ -3781,16 +3781,16 @@ require:
 
 ---
 
-## 9b. In-process rig mirror - the Rust coverage map
+## 9b. In-process rig mirror - the coverage map
 
 `sentin8-auth-oidf` (the §9a.2 harness) is the truth for what the OIDF
 certification campaigns exercise; every profile plan's module families map
-to the in-process tests below. Campaign rules carried into Rust:
+to the in-process tests below. Campaign rules carried into the suite:
 **no-skip** (every capability the discovery document advertises must
 behave - §9a.10) and **warning-zero** semantics (each assertion asserts
 the ROOT behavior a suite WARNING would surface - §9a.11).
 
-| Profile plan (suite) | Module family / rule | Rust test layer (`tests/`) |
+| Profile plan (suite) | Module family / rule | Test layer (`tests/`) |
 |---|---|---|
 | `oidcc-basic-certification-test-plan` | prompt=none/login, max_age, scope→claims, userinfo GET/POST both, session-less authorize | `oidf_flows.rs` + `conformance.rs` (`conf_prompt_none_silent_authentication`) |
 | - (Basic, §9a.11/) | ID-token claims ride the §5.5 claims SELECTION only; `acr_values` echo; code 60s lifetime + burned-code revocation cascade | `oidf_flows.rs` |

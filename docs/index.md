@@ -6,7 +6,7 @@ sidebar_position: 1
 
 Sentin8 is a **post-quantum, zero-static-secret platform for regulated
 multi-vertical software**. Verticals are independent compositions on
-top of the same platform - each composes the 18 platform services,
+top of the same platform - each composes the platform services,
 one identity plane, and one security model for its own domain
 (guarded money movement, hospitality, trading, communication, and
 more). The platform itself is vertical-agnostic: new verticals are
@@ -14,13 +14,13 @@ added by independent teams without platform changes.
 
 ## What the platform provides
 
-- **18 platform services** - identity, certificates, ingress, events,
+- **The platform services** - identity, certificates, ingress, events,
   data, storage, messaging, secrets, signature ceremonies, metrics,
   execution (WASM + workflows + scheduling), AI, control plane, app
   store, BFF, web hosting.
-- **2 starters** - `sentin8-cli` (bootstrap, enrollment) and
+- **Starters** - `sentin8-cli` (bootstrap, enrollment) and
   `Sentin8:Captain` (process supervision, rolling upgrades).
-- **2 SDKs** - the Rust workspace facade (`sentin8::*`, pinned git
+- **SDKs** - the workspace facade (`sentin8::*`, pinned git
   tags) and the Flutter package (bootstrap, BFF client, shell, theme).
 - **Verticals** - open-ended; several live today (a few named below),
   each with its own services, apps, SDK, and website at `{vertical}.dev`.
@@ -75,4 +75,4 @@ enrollment). A few that exist today:
 - **[Server-Driven UI](/docs/developers/sdui)** - how admin UIs are
   rendered with zero compile-time coupling.
 - **[Samples](/docs/samples)** - code against the platform from cURL,
-  Rust, and Dart.
+  a command line, and the Flutter SDK.

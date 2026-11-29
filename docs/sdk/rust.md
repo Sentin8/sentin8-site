@@ -2,7 +2,7 @@
 sidebar_position: 1
 ---
 
-# Rust SDK - the `sentin8` facade
+# SDK - the `sentin8` facade
 
 One cargo workspace, one facade crate, every shared plane:
 

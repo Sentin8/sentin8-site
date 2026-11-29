@@ -64,7 +64,7 @@ platform service owns. The business value it delivers:
 
 | Out of scope | Owner |
 |---|---|
-| WASM source/toolchain | Uploads are compiled binaries (Rust/TS compile to WASM) |
+| WASM source/toolchain | Uploads are compiled binaries (any supported source compiles to WASM) |
 | The hooks' business semantics | The owning service (proxy-back carries the domain logic) |
 | Model responses and conversation history | Sentin8:AI (a module addresses a conversation by id; it holds no transcript) |
 | Module blob storage | Sentin8:Storage (`func/{domain}/{id}.wasm`, content-addressed) |
@@ -138,7 +138,7 @@ hooks from verticals).
 
 | Persona | What they do with Sentin8:Func |
 |---|---|
-| Tenant developer | Authors compliance rules / custom hooks in Rust or TS; compiles to WASM; uploads, validates, activates |
+| Tenant developer | Authors compliance rules / custom hooks; compiles to WASM; uploads, validates, activates |
 | Edge-function author using a model | Calls `ai_infer` from the module for classification, summaries, or extraction - no AI integration work, no passthrough endpoint |
 | Vertical service | Registers posting hooks / custom reactions; supplies the proxy-back host-function map for domain data |
 | Sentin8:Flow | Invokes modules as workflow steps (BasicStep hooks) |

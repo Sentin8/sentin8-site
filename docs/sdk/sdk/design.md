@@ -1,5 +1,5 @@
 ---
-title: "sentin8 Rust SDK - Architecture (DDD)"
+title: "sentin8 SDK - Architecture (DDD)"
 sidebar_label: "Architecture (DDD)"
 mdx:
   format: md

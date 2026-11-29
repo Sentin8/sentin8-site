@@ -27,7 +27,7 @@
 
 | Capability | Delivered by |
 |---|---|
-| Landing with every unit | `site.json`-driven card grids (18 services, 2 starters, 2 apps, 2 SDKs) |
+| Landing with every unit | `site.json`-driven card grids (every service, starter, app, and SDK) |
 | Security showcase | `/docs/security` + landing pillar strip |
 | Per-product detail | `/docs/services/{svc}` - use cases + API tables |
 | Developer onboarding | `/docs/developers` (single-repo story), `/docs/samples` |

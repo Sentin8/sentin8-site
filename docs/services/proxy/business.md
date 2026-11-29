@@ -79,7 +79,7 @@ spoof tenant identity. The business value it delivers:
 
 | Capability | Business rule |
 |---|---|
-| Anti-spoofing | All eleven client-supplied `X-Sentin8-*` header names stripped before injecting the resolved context (test-pinned) |
+| Anti-spoofing | Every client-supplied `X-Sentin8-*` header name stripped before injecting the resolved context (test-pinned) |
 | WAF | SQLi/XSS/path-traversal detection (403; default off in v1 posture) |
 | Rate limiting | Per-IP token bucket (429; default 100 rps configurable, off by default) |
 | Header cap | >100 request headers → 431 |

@@ -306,7 +306,7 @@
     {
       "slug": "sdk",
       "kind": "sdk",
-      "name": "sentin8 Rust SDK",
+      "name": "sentin8 SDK",
       "repo": "sentin8-sdk",
       "org": "Sentin8",
       "summary": "The shared workspace: core/identity/TLS/bus/shield/shell crates + the `sentin8` namespace facade. Consumed as a pinned git tag.",

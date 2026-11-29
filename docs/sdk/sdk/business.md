@@ -1,5 +1,5 @@
 ---
-title: "sentin8 Rust SDK - Business rules (BRD)"
+title: "sentin8 SDK - Business rules (BRD)"
 sidebar_label: "Business rules (BRD)"
 mdx:
   format: md

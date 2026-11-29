@@ -59,7 +59,7 @@ make upgrade-instance-debug KEY=…    # swap one instance
 
 | Layer | What it covers |
 |---|---|
-| Unit | per-crate Rust tests, offline |
+| Unit | per-crate unit tests, offline |
 | Integration | per-repo `tests/` against local infra |
 | E2E (UI-only) | Playwright suites through the browser + BFF proxy - no direct SQL or backend calls, ever |
 
@@ -67,7 +67,7 @@ make upgrade-instance-debug KEY=…    # swap one instance
 
 Every repo runs the shared `sentin8-ci` reusable workflows
 (`rust.yml` / `flutter-app.yml` / `e2e-repo.yml` / `docs-group.yml`)
-with blocking build/test and advisory fmt/clippy - plus the nightly
+with blocking build/test and advisory format/lint checks - plus the nightly
 aggregation build and e2e sweep across the whole public tree.
 
 ## Further reading

@@ -5,7 +5,7 @@ sidebar_position: 1
 # Samples
 
 First calls against a running Sentin8 deployment - through the BFF
-proxy (the only client path), from cURL, Rust, and Dart.
+proxy (the only client path), from the command line and the SDKs.
 
 ## 1. Sign in and list your orgs
 
@@ -56,7 +56,7 @@ curl -b jar.txt \
 Money is a string on the wire (`rust_decimal` end-to-end); retries
 with the same `idempotency_key` are safe by construction.
 
-## 4. From Rust (service consumer)
+## 4. From a service consumer SDK
 
 ```rust
 use sentin8::m2m;                    // workload identity

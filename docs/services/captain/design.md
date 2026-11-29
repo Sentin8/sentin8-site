@@ -121,6 +121,69 @@ waiting on a healthy fleet - `make start` at ~5 minutes while the
 services were all `Active` within seconds, plus the "degraded mode"
 warning for a gate that was structurally blind).
 
+### 2.0 Instance resolution - binary paths come from enrollment, never from a search
+
+Where a service's binary lives is **registration data, not supervisor
+configuration**. The captain does not search for binaries and holds no
+path list: it reads one Valkey key per service and execs what it finds.
+
+```mermaid
+flowchart LR
+    F["service-registration.json<br/>declares `binary`"] --> EN["sentin8-cli vertical enroll<br/>resolve to an absolute path<br/>(repo dir / install dir)"]
+    EN -->|"REFUSES, names service"| X["unresolvable path - enroll fails"]
+    EN -->|"SET captain:binary:{service_type}"| V[("Valkey")]
+    CAP["captain, at spawn / upgrade"] -->|"GET captain:binary:{service_type}"| V
+    V -->|"absolute path"| CAP
+    CAP --> EXEC["Command::new(path)"]
+```
+
+**The key.** `captain:binary:{service_type}` holds the absolute path of
+the service's executable. `vertical enroll` writes it in the same pass
+that writes the other `captain:*` registration keys (known verticals,
+app dirs, workloads) - one writer, one projection, one consumer. The
+captain is the consumer and NEVER the writer: a supervisor that can
+rewrite its own exec paths is an RCE surface.
+
+**Fail at the contract, not at the process.** An enroll that cannot
+resolve a path REFUSES, naming the service and the locations probed. It
+never records an empty path; the captain therefore never has to guess
+and an unregistered-but-built service cannot be spawned by ambient
+discovery. A missing key at spawn is a hard error for that instance -
+the same error class as a missing fragment, with the same fix (enroll).
+
+**No fallback, by construction.** The retired
+`SENTIN8_CAPTAIN_BINARY_PREFIX` colon-chain is deleted, not deprecated:
+nothing may resolve a binary by probing directories. The resolution
+steps that remain in the CLI are the entry's OWN repo dir
+(`RegistryService::source_dir` - registration data) and a DECLARED
+path in the fragment (the packaged-install shape: `/usr/bin/{binary}`).
+The platform's own 21 services register through the same surface as
+every vertical - the built-in `default_catalog` keeps per-service
+POLICY (tier, ports, probe shape, `upgrade_stop_first`) but carries no
+location: `binary`/`binary_path` stop being captain's business.
+
+**Upgrade reads the key, not the spawn-time snapshot.** `run_upgrade`
+re-resolves the path from Valkey for the successor instance, so a
+re-enroll with a new path takes effect on the next `upgrade-instance`
+with no captain restart. There is no per-request path override: an
+upgrade request able to set an exec path is the same RCE capability as
+`merge-catalog` and the surface is not widened for it.
+
+**Boot order holds.** Valkey is in the infra tier - up before the
+captain - so the first spawn of a cold boot reads keys the
+provision-on-boot pass wrote moments earlier. The captain never
+depends on a service it supervises (it spawns sys; it does not read
+sys), and it acquires no database dependency from this: Postgres stays
+the system of record, owned by sys, queried by sys.
+
+| Invariant | Statement |
+|---|---|
+| BIN-1 | Every spawn resolves its binary from `captain:binary:{service_type}`; no filesystem search exists |
+| BIN-2 | Enrollment is the only writer of the key; the captain never writes it |
+| BIN-3 | An unresolvable path fails enrollment - an empty path cannot be recorded |
+| BIN-4 | A missing key fails the instance's spawn with an error naming the service and the enroll fix |
+| BIN-5 | Upgrade re-reads the key; a new path lands on the next upgrade without a restart |
+
 ### 2.1 Captain as a registered service (policy hot-reload plane)
 
 Captain is a **starter** (builds and boots before any service) but it is
@@ -278,7 +341,7 @@ layering.
 **The invariant**: at any instant, at most ONE registry row per
 `(service_type, local_ip)` points at a process that is alive or being
 started. Three races minted duplicate rows in a single fleet session
-(all verified live 2026-10-17; 14 services carried doubles, both rows
+(all verified live 2026-10-17; every service carried doubles, both rows
 `Active`, both processes serving - doubling the fleet's Valkey
 connection budget and splitting consumer groups across unknowing
 replicas):

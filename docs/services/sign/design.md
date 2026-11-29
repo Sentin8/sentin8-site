@@ -198,6 +198,7 @@ stateDiagram-v2
 
 | Endpoint | Audience | Gate | Events |
 |---|---|---|---|
+| `GET /v1/health` | platform | none | liveness; body is the platform `LiveHealth` shape - `status`, `service`, `version` (`build_info::id()`), `build` (`build_info::build_hash()`), `active_connections` when the shell registered the traffic gauge |
 | `POST /v1/requests` | public (BFF/M2M) | `sentin8:sign:request:write` | `sentin8:sign:request:created` |
 | `GET /v1/requests` | public | `sentin8:sign:request:read` | - |
 | `GET /v1/requests/{id}` | public | `sentin8:sign:request:read` | - |
@@ -273,7 +274,21 @@ sequenceDiagram
   to Sys (`sentin8:sys:audit:write`); signature evidence is
   business-audit-grade (who/when/what seen).
 - **Graceful drain**: shell-owned upgrade drain (10s) - in-flight
-  ceremonies commit or roll back atomically.
+  ceremonies commit or roll back atomically; the drain signal is the
+  `active_connections` gauge on the liveness payload.
+- **Liveness identity**: the service mounts its own `/v1/health` (the
+  shell route is suppressed via `with_own_health()`), so the handler
+  owns the payload contract: it reports the binary identity from the
+  build-info stamp - `version` = `build_info::id()`, `build` =
+  `build_info::build_hash()` - and appends `active_connections` from
+  `traffic_counter::process_active_connections()` when the shell
+  registered the gauge. Captain's monitor is the only writer of an
+  instance's version/build in the registry
+  (`store::update_version_build` runs on the probe payload alone), so a
+  custom liveness body without these keys leaves `make status` and
+  `sentin8 captain services` showing an empty version for this service.
+  The typed body is `sentin8::middleware::health::LiveHealth` in the
+  OpenAPI document, matching every other platform service.
 - **TLS**: platform PQ-TLS in-process termination via `sentin8-tls`
   (X25519MLKEM768 / ML-DSA-65; no classical fallback).
 

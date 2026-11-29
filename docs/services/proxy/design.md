@@ -78,7 +78,7 @@ graph TD
     MGMT -- "Shield proxy:*:read" --> ADM["Admins"]
 ```
 
-Trust boundary: the edge strips all eleven client-supplied
+Trust boundary: the edge strips every client-supplied
 `X-Sentin8-*` headers before injecting the resolved context - clients
 can never spoof tenant identity. The L4 path never decrypts anything.
 
@@ -273,7 +273,7 @@ flowchart LR
 - **Tenant resolution**: SNI/Host → `DomainResolver` (deduction rules
   over the sys caches; `web`/`bff` fallbacks; subdomain map from
   `sys.vertical_services`). Unresolvable → L4 close / L7 421.
-- **Anti-spoofing**: eleven `X-Sentin8-*` header names stripped from the
+- **Anti-spoofing**: every `X-Sentin8-*` header name stripped from the
   client before injection (test-pinned); correlation id propagated or
   minted (`proxy-{uuid}`).
 - **Rate limiting / bot protection**: token bucket per source IP

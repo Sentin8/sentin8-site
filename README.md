@@ -13,7 +13,7 @@
 ## 1. Summary
 
 sentin8.dev is the platform's product + developer website: a landing
-page detailing all 18 services, 2 starters, 2 apps, and 2 SDKs as card
+page detailing every service, starter, app, and SDK as card
 grids; per-service pages with use cases and API surface tables; the
 five security pillars; developer quickstarts; sample code; Server-Driven UI
 (SDUI) explained; and a **Reference** section harvested at build time
@@ -33,7 +33,7 @@ harvester guarantees by construction.
 
 ```mermaid
 graph TD
-    SJ["site.json<br/>(18 services + 2 starters + 2 apps + 2 SDKs + showcase)"]
+    SJ["site.json<br/>(every service + starter + app + SDK + showcase)"]
     ENGINE["@sentin8/site-engine<br/>(pinned: git tag or local path)"]
     DOCS["docs/<br/>(hand-authored pages)"]
     REF["docs/reference/<br/>(harvested, gitignored)"]

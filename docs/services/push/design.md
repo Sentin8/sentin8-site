@@ -424,7 +424,7 @@ stateDiagram-v2
 
 | Endpoint | Audience | Authorization | Notes |
 |---|---|---|---|
-| `GET /v1/health` | platform | none | liveness and readiness |
+| `GET /v1/health` | platform | none | liveness; body is the platform `LiveHealth` shape - `status`, `service`, `version` (`build_info::id()`), `build` (`build_info::build_hash()`), `active_connections` when the shell registered the traffic gauge |
 | `POST /v1/devices` | client | bearer token; identity from the session | upsert on `(env, user, device)` |
 | `DELETE /v1/devices/{id}` | client | bearer token; owner-match | deletes only the caller's row |
 | `GET /subscribe` | client | bearer token; owner-match | SSE stream plus backlog replay |
@@ -476,7 +476,20 @@ counts no new work. The live SSE path writes no row, so it has nothing to dedupe
 time, per delivery. Never cached in a table, never logged.
 
 **Graceful drain.** Shell-owned. Live SSE streams are closed on drain so clients
-reconnect to another replica and replay their backlog.
+reconnect to another replica and replay their backlog. The drain signal is the
+`active_connections` gauge carried by the liveness payload.
+
+**Liveness identity.** The service mounts its own `/v1/health` (the shell route
+is suppressed via `with_own_health()`), so the handler owns the payload contract:
+it reports the binary identity from the build-info stamp - `version` =
+`build_info::id()`, `build` = `build_info::build_hash()` - and appends
+`active_connections` from `traffic_counter::process_active_connections()` when
+the shell registered the gauge. Captain's monitor is the only writer of an
+instance's version/build in the registry (`store::update_version_build` runs on
+the probe payload alone), so a custom liveness body without these keys leaves
+`make status` and `sentin8 captain services` showing an empty version for this
+service. The typed body is `sentin8::middleware::health::LiveHealth` in the
+OpenAPI document, matching every other platform service.
 
 **TLS posture.** PQ-only, terminated in-process by `sentin8-tls` through the
 shared shell. No classical fallback and no `danger_accept_invalid_certs`.

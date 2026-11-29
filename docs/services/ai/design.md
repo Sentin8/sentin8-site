@@ -1012,7 +1012,7 @@ sequenceDiagram
 
 - **Residency is a policy attribute, not an `if` in `turn.rs`.** The platform
   law is that authorization is Shield's and roles/scopes are resolved live
-  (principles §5.2). A residency check written in Rust would be unauditable,
+  (principles §5.2). A residency check written inline in the service would be unauditable,
   untunable by a tenant, and invisible to the policy admin surface.
 - **The fallback chain obeys the same gate.** `route_for_env` resolves a
   fallback provider; a fallback that crosses a border is a silent violation of
@@ -1064,14 +1064,15 @@ sane order".
 
 **Decisions and their reasons.**
 
-- **The judge lives in Rust, not in a Python harness.** An external evaluator
+- **The judge lives in the service, not in an external harness.** An external evaluator
   that calls the provider directly would bypass budgets, residency, and
   moderation - the three things that make AI spend and data handling
   governable. `run_inference` is the only sanctioned path to a model.
 - **promptfoo and DeepEval are used as CI drivers, not as runtime.** Both can
   target an HTTP endpoint. Pointing promptfoo at `/v1/chat` with a `tests:`
-  file gives red-teaming and model comparison without embedding a Python stack
-  in a Rust service. The system of record stays `ai.evaluations`.
+  file gives red-teaming and model comparison without embedding an external
+  evaluation stack inside the service. The system of record stays
+  `ai.evaluations`.
 - **Exact match is retained** for deterministic prompts (classification,
   extraction). Judge scoring is not a replacement for a case that has one
   correct answer.

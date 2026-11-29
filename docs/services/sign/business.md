@@ -47,6 +47,7 @@ auditable, legally-presentable ceremony:
 | Expiry | Stale open requests expire automatically (daily sweep) |
 | Admin | SDUI admin UI (requests overview, evidence inspection, failed-request replay) + Shield policy administration |
 | Audit | Every transition journaled locally + spilled to the platform audit surface |
+| Fleet identity | The service reports its own version and build on every health check, so the operator sees exactly which binary is running and can drain it before a downgrade-free upgrade |
 
 ### What the service does NOT own (business boundary)
 

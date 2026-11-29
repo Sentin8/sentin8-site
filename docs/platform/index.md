@@ -36,8 +36,8 @@ orchestrator, mesh, or infrastructure to operate.
 
 Future-proof your ESG strategy with Sentin8, the **world's most
 computationally sustainable platform**. By discarding bloated, interpreted
-runtimes in favor of a lightning-fast architecture built entirely on
-compiled Rust and isolated WebAssembly (WASM) edge functions, Sentin8
+runtimes in favor of a lightning-fast architecture built on compiled native
+execution and isolated WebAssembly (WASM) edge functions, Sentin8
 processes high-velocity transactions using **up to 75 times less energy
 than traditional VM-based and Python-driven engines**. This allows
 Tier-1 financial institutions to radically shrink their data center vCPU

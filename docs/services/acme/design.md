@@ -358,7 +358,7 @@ carry PQ signature algorithms). Served TLS in these modes carries
 ML-DSA-65 handshake signatures through `sentin8-tls`'s custom
 `SigningKey`/`KeyProvider` (rustls 0.23 accepts the ML_DSA_65 scheme on
 TLS 1.3 suites) and verifies through the platform's PQ verification
-algorithms (PQCLIENT-1: the pure-Rust ML-DSA/SLH-DSA
+algorithms (PQCLIENT-1: the memory-safe ML-DSA/SLH-DSA
 `SignatureVerificationAlgorithm` impls in `sentin8-tls`).
 
 **The infra plane mints through the ACTIVE mode's family (PQCLIENT-2)**:
@@ -367,10 +367,10 @@ through the active PQ mode's CA family - `classical` → ECDSA, `hybrid`/
 `exclusive` → the PQ chain (SLH-DSA root, ML-DSA intermediate). The
 sqlx transport that presents these keys is native-tls (system OpenSSL
 3.5.x): OpenSSL parses ML-DSA-65 private keys and verifies ML-DSA
-chains (verified live), so the Rust client plane serves the exclusive
+chains (verified live), so the native client plane serves the exclusive
 posture on the data-plane links. Every non-sqlx TLS surface
 (sentin8-tls service plane, reqwest, valkey-glide) runs the platform's
-pure-Rust PQ provider (`install_platform_provider`). The infra
+native memory-safe PQ provider (`install_platform_provider`). The infra
 containers themselves are PQ-capable (the trixie PostgreSQL image and
 the alpine Valkey image ship OpenSSL 3.5.x, verified to build, verify,
 and handshakes ML-DSA-65/SLH-DSA certs with X25519MLKEM768) - the
