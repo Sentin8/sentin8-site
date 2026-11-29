@@ -5,7 +5,7 @@ sidebar_position: 2
 # Flutter SDK - the `sentin8_flutter` package
 
 One Flutter package for every app: native **and** web infrastructure
-from a single import - bootstrap, BFF client, shell, theme, RFW
+from a single import - bootstrap, BFF client, shell, theme, SDUI
 renderer, SSE client. Apps never copy infrastructure; they import it.
 
 ## What's inside
@@ -16,7 +16,7 @@ renderer, SSE client. Apps never copy infrastructure; they import it.
 | `Bff8ApiClient` | the only backend access path: `/proxy/{service}/...` with the BFF session cookie + CSRF headers; no direct-service clients exist |
 | `Auth8Provider` | the auth flow against Sentin8:Auth (branding-aware) |
 | Shell components | app chrome, navigation, glass-panel design system (Inter, 4px grid, Royal Gold accent) |
-| RFW renderer | renders remote admin UI definitions from any service (`GET /v1/admin/ui/{page}`) |
+| SDUI renderer | renders remote admin UI definitions from any service (`GET /v1/admin/ui/{page}`) |
 | `NotificationSseClient` | `/subscribe` SSE with exponential reconnect |
 
 ## App rules

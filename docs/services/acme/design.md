@@ -71,7 +71,7 @@ graph TD
     subgraph DOMAIN["Domain layer"]
         ACMEH["ACME protocol handlers<br/>(directory, nonce, account,<br/>order, authz, challenge,<br/>finalize, cert, revoke)"]
         ISSUE["issue_client_cert<br/>(3 admission channels)"]
-        ADMIN["policy admin + RFW admin UI<br/>(certificates, settings)"]
+        ADMIN["policy admin + SDUI admin UI<br/>(certificates, settings)"]
         PROXY["upstream ACME proxy<br/>(new-order / finalize / cert cache)"]
     end
 
@@ -1398,7 +1398,7 @@ flowchart TD
 | Layer | Coverage | Not covered (by design) |
 |-------|----------|------------------------|
 | Unit/integration (`tests/integration.rs`) | CA generation + reload stability, leaf signing, CA subject naming per PQ mode (CN carries the mode word, intermediate carries `OU=Sentin8:ACME`, root carries no OU - PQCA-3; both chains), load-path DN fidelity (a minted subject survives a later mode flip - leaf issuer DN byte-matches the served intermediate), CA family dispatch (`ensure_ca_family` routes per active mode; PQ leafs are end-entity `ca:false` with the right EKU; wrong-family infra leafs are re-minted - CAMINT-1), exposure-map classification (builtin local forms; exact hostname vs `*.` zone, most-specific wins; unknown ⇒ internal), DNS-01 shape routing (wildcard ⇒ dns-01, the TXT record-name derivation, the fail-closed partial-provider predicate - CERTWILD-1), finalize's authz-valid enforcement, challenge-token serving route, upstream JWS envelope shape + RFC 7638 thumbprint, upstream relay against a mock RFC 8555 server (JWS validation, badNonce replay, cert download + caching; the dns-01 variant drives a mock provider API end to end - TXT publish at newOrder, no http-01 token captured, TXT cleared at forget_token, fail-closed reject without a provider), admin-UI certificate listing + revocation metadata, proxy-mode detection, settings rendering, mint-shed state machine (budget → full → refused → drained; constants pinned) | Live Let's Encrypt flows (external network), live DNS-provider flows (external network), the proxy's :80 listener wiring (proxy repo's tests) |
-| E2E (`e2e-ts`) | TLS-terminated flows through proxy, RFW admin round-trip | Upstream public-ACME provider (external network) |
+| E2E (`e2e-ts`) | TLS-terminated flows through proxy, SDUI admin round-trip | Upstream public-ACME provider (external network) |
 
 Test pyramid: unit (CA hierarchy, domain classification) → integration
 (temp-dir CA + stores) → e2e (browser + platform stack). No DB-backed tests

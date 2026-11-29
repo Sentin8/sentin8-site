@@ -31,5 +31,5 @@ derive from the app's domain at runtime.
 | Listings | `GET/POST /v1/listings`, `GET /v1/listings/{slug}` | Shield app scopes |
 | Installs | `POST /v1/instances`, `GET /v1/instances` | `sentin8:app:instances:*` |
 | Runtime context | `GET /v1/app/runtime/context` | origin-bound (pre-login) |
-| Admin (RFW) | `/v1/admin/ui/{page}` | Shield admin scopes |
+| Admin (SDUI) | `/v1/admin/ui/{page}` | Shield admin scopes |
 

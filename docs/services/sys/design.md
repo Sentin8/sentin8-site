@@ -43,7 +43,7 @@ graph TD
         PROXY["sentin8:proxy (DomainResolver)"]
         TLSR["sentin8-tls (cert SNI resolution)"]
         VERT["Vertical services (service:updated consumers)"]
-        ADM["Admins (dash/RFW/CLI)"]
+        ADM["Admins (dash/SDUI/CLI)"]
     end
     subgraph SYS["sentin8:sys"]
         LIFE["org/env/app/binding/branding CRUD<br/>+ synchronous access-model provisioning"]
@@ -90,7 +90,7 @@ graph TD
     end
     subgraph API["API layer"]
         H["handlers.rs (48 utoipa paths)"]
-        ADMX["RFW + Shield admin"]
+        ADMX["SDUI + Shield admin"]
     end
     subgraph DOMAIN["Domain services"]
         ORG["org/env/app lifecycle<br/>(synchronous provisioning)"]

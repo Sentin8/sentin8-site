@@ -62,7 +62,7 @@ sequenceDiagram
 | Consume (HTTP) | `GET /v1/events/{family}` | `sentin8:bus:consume` |
 | Ack | `POST /v1/ack` | `sentin8:bus:consume` |
 | DLQ | `GET /v1/dlq`, `POST /v1/dlq/{id}/replay` | `sentin8:bus:dlq:read`/`:replay` |
-| Admin (RFW) | `/v1/admin/ui/*`, stream inspection | Shield admin scopes |
+| Admin (SDUI) | `/v1/admin/ui/*`, stream inspection | Shield admin scopes |
 
 ## Event naming
 

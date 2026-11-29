@@ -35,8 +35,8 @@ custom_edit_url: https://github.com/Sentin8/sentin8-dash/edit/main/BUSINESS.md
 | Organization management | Create orgs (slug + auto-derived domain with availability check), rename, set custom domains, delete (danger zone). |
 | Environment management | Create environments per org (click-to-edit subdomain), list, enable/disable services, delete. |
 | Service discovery | Dynamic, runtime-registered service catalog per env/org - the console updates without releases. |
-| Remote admin applications | Every service's admin pages (tables, forms, dashboards, native widgets) rendered generically from RFW definitions. |
-| App store administration | Browse/create/publish/uninstall app listings and app instances (server-rendered RFW pages today; rich native pages exist unwired). |
+| Remote admin applications | Every service's admin pages (tables, forms, dashboards, native widgets) rendered generically from SDUI definitions. |
+| App store administration | Browse/create/publish/uninstall app listings and app instances (server-rendered SDUI pages today; rich native pages exist unwired). |
 | Branding management | Org-level and env-level logo/colors/fonts/theme mode plus the footer's Privacy Policy and Terms of Service URLs, with a merged preview. |
 | Membership visibility | View organization members with user enrichment (invite action pending). |
 | Audit visibility | Environment audit timeline drawn from the platform audit record. |
@@ -112,7 +112,7 @@ The console emits no domain events - it is a consumer and actuator.
 | Platform operator | Runs the system org/ops environment: monitors registry, services, branding, audit across the platform and verticals. |
 | Organization owner | Creates the org, shapes its domain, and governs environments. |
 | Tenant administrator | Enables services per environment, tunes branding, reviews membership and audit. |
-| Service/vertical operator | Uses each service's RFW admin screens (users, tables, streams, jobs, workflows, gateways…) from one console. |
+| Service/vertical operator | Uses each service's SDUI admin screens (users, tables, streams, jobs, workflows, gateways…) from one console. |
 | App developer | Publishes app listings, installs app instances into an environment, and launches managed apps. |
 | Vendor/aggregator role | Connects via data-consent journeys initiated from client apps (handled by the auth surfaces, administered here). |
 
@@ -137,7 +137,7 @@ The console emits no domain events - it is a consumer and actuator.
 | Sentin8:App | App store listings, instances, setup/installation. |
 | Sentin8:Web | Hosting the bundle per instance hostname. |
 | Sentin8:Captain | The registry entry mapping the dash host slug to its build directory. |
-| Every service (RFW) | Admin page definitions and admin data endpoints. |
+| Every service (SDUI) | Admin page definitions and admin data endpoints. |
 | Sentin8:Stat | Traffic metrics data. |
 
 ## 9. Acceptance Criteria
@@ -163,7 +163,7 @@ The console emits no domain events - it is a consumer and actuator.
 ## 10. Open Business Questions
 
 - Is native app-store administration (listings/instances) required as client
-  screens, or is the server-rendered RFW experience the product standard?
+  screens, or is the server-rendered SDUI experience the product standard?
 - Which real-time operational metrics should ship in the console first (the
   traffic view exists as an unwired component), and on which channel?
 - Is an invitation/membership invitation journey required at launch (the UI

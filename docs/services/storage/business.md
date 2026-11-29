@@ -45,7 +45,7 @@ tenant-isolated semantics. The business value it delivers:
 | Public reads | Image-only extension allowlist (svg/png/jpg/jpeg/gif/webp/ico) for platform + per-env paths, `Cache-Control` cached |
 | Tenant isolation | Keys `org/{org_id}/env/{env_id}/{path}` - env from the verified token, org resolved server-side (never in URLs) |
 | Path safety | Component-level traversal rejection pre-IO + canonicalize-deepest-existing + containment - symlink escapes rejected |
-| Admin surfaces | RFW bucket admin (create/delete/upload/download/link objects) with cross-env authority checks; Shield policy-admin API |
+| Admin surfaces | SDUI bucket admin (create/delete/upload/download/link objects) with cross-env authority checks; Shield policy-admin API |
 | Events | Object lifecycle events (`created`/`deleted`/`moved`) via the local outbox with the caller's publisher identity |
 | Adapter abstraction | `StorageAdapter` trait - LocalFsAdapter today, pluggable backends (native HEAD/range) tomorrow |
 
@@ -93,7 +93,7 @@ tenant-isolated semantics. The business value it delivers:
 
 | Capability | Business rule |
 |---|---|
-| Bucket admin | RFW pages: create/delete buckets (`.keep` markers, name-sanitized), upload/download/link objects |
+| Bucket admin | SDUI pages: create/delete buckets (`.keep` markers, name-sanitized), upload/download/link objects |
 | Cross-env authority | Requires platform/org/env-admin scopes |
 | Policy admin | Shared Shield surface (policy sets, relations, attributes) |
 
@@ -127,7 +127,7 @@ Event family `storage`; publisher identity = the caller's JWT.
 | Platform service | Stores/retrieves blobs (AI chunks, trace archives, module binaries, app media) via the shared SDK; stores only keys in its own schema |
 | Browser user | Uploads/downloads large files directly via signed URLs (no bytes proxied through the BFF, no credentials exposed) |
 | Public visitor | Reads branding images via the public read surface |
-| Platform operator | Manages buckets and objects via the RFW admin; monitors lifecycle events |
+| Platform operator | Manages buckets and objects via the SDUI admin; monitors lifecycle events |
 | Compliance | Verifies traversal rejection, fail-closed tenant resolution, and event-attributed mutations |
 
 ## 7. KPIs / Success Criteria
@@ -157,7 +157,7 @@ Event family `storage`; publisher identity = the caller's JWT.
 5. Public reads serve branding images (image allowlist, cache headers) for the platform and per-env.
 6. Cross-tenant access is impossible - `org_id` never in URLs, unknown envs 404 fail-closed.
 7. Copy/move complete atomically (copy-then-delete) and emit lifecycle events with caller attribution.
-8. Bucket admin works end-to-end via the RFW UI with proper cross-env authority checks.
+8. Bucket admin works end-to-end via the SDUI UI with proper cross-env authority checks.
 9. Production boots only with a real signing key.
 10. Object lifecycle events reach the Bus durably (outbox relay with retries).
 

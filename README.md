@@ -15,8 +15,8 @@
 sentin8.dev is the platform's product + developer website: a landing
 page detailing all 18 services, 2 starters, 2 apps, and 2 SDKs as card
 grids; per-service pages with use cases and API surface tables; the
-five security pillars; developer quickstarts; sample code; Remote UI
-(RFW) explained; and a **Reference** section harvested at build time
+five security pillars; developer quickstarts; sample code; Server-Driven UI
+(SDUI) explained; and a **Reference** section harvested at build time
 from every unit repo's own `README.md`/`DESIGN.md`/`BUSINESS.md`/
 `SECURITY.md` - the repositories stay the source of truth.
 
@@ -58,7 +58,7 @@ graph TD
 | `/docs/security/` | The five pillars, fail-closed discipline, 8-step pipeline |
 | `/docs/services/{svc}` | Per service: use cases · API surface table · events |
 | `/docs/apps/{app}` · `/docs/sdk/{rust,flutter}` | Apps and SDKs |
-| `/docs/developers/` · `remote-ui/` | Dev story · RFW contract |
+| `/docs/developers/` · `sdui/` | Dev story · SDUI contract |
 | `/docs/samples/` | cURL / Rust / Dart first calls |
 | `/docs/reference/{unit}/` | Harvested README/DESIGN/BUSINESS/SECURITY per unit |
 

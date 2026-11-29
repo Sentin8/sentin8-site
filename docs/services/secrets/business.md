@@ -51,7 +51,7 @@ everything else in the platform stores only a reference
 | Expiry | `expires_at` with an expiring-soon event window (T-14d) and the daily expiry scan |
 | Maintenance | Prune (Cron-driven, daily at boot-registered 05:30) + re-encrypt (manual post-key-rotation step) |
 | Events | Metadata-only lifecycle events (values never) via the local outbox |
-| Admin surfaces | RFW admin UI (secret history + reveal audit trail pages) + Shield policy-admin API |
+| Admin surfaces | SDUI admin UI (secret history + reveal audit trail pages) + Shield policy-admin API |
 
 ### What the service does NOT own (business boundary)
 

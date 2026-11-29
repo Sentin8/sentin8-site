@@ -2,11 +2,11 @@
 sidebar_position: 2
 ---
 
-# Remote UI (RFW) - the admin surface contract
+# Server-Driven UI (SDUI) - the admin surface contract
 
 Sentin8:Dash is a pure rendering host with zero compile-time knowledge
 of vertical admin pages. Every service describes its own admin UI as
-**Remote UI definitions** served at runtime; Dash fetches, caches, and
+**Server-Driven UI definitions** served at runtime; Dash fetches, caches, and
 renders them.
 
 ## The contract
@@ -19,7 +19,7 @@ sequenceDiagram
 
     U->>D: open admin page
     D->>S: GET /v1/admin/ui/{page}
-    S-->>D: RFW definition (layout, components, bindings)
+    S-->>D: SDUI definition (layout, components, bindings)
     D-->>U: rendered page
     U->>D: submit mutation
     D->>S: POST /v1/admin/{resource} (or POST alias for update/delete)
@@ -28,14 +28,14 @@ sequenceDiagram
 
 Rules of the contract:
 
-- **RFW renders via POST** - the renderer supports POST only, so
+- **SDUI renders via POST** - the renderer supports POST only, so
   services expose POST alias routes for update/delete operations
   (e.g. `POST /v1/admin/things/{id}/update`, `POST …/{id}/delete`).
 - **Icons are Material Icons code points** (hex strings), never names -
   the renderer's dynamic `IconData` lookup needs the numeric value.
 - **Data endpoints are the service's own admin routes** -
   `POST/PUT/DELETE /v1/admin/{resource}` - gated by Shield like any
-  other request; the RFW definition only describes how they're
+  other request; the SDUI definition only describes how they're
   presented.
 - **A vertical's admin UI ships with the vertical** - enrolling adds
   pages to Dash with zero Dash changes (the
@@ -46,7 +46,7 @@ Rules of the contract:
 
 The alternative - one admin app that knows every vertical's pages -
 violates zero compile-time coupling: every new vertical would force a
-Dash release, and vertical teams would edit platform code. RFW inverts
+Dash release, and vertical teams would edit platform code. SDUI inverts
 it: the admin surface is owned by the service that owns the data.
 
 ## Authoring an admin page

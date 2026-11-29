@@ -76,7 +76,7 @@ never from caller-supplied fields.
 | `inbox_relay.rs` | The delivery engine: PgListener (`post_inbox_changed`) + 5s safety poll; batch 50 undelivered rows ordered by created_at; view-channel first; terminal mark-delivered. |
 | `policy_admin.rs` | Local Shield admin surface (sets/relations/attributes/decisions) with target_env_id enforcement, write-time validation, 64 KiB caps, policy-family event emission. |
 | `auth.rs` / `policy.rs` | Verify wrappers; Shield bridge (full live evaluation). |
-| `admin_ui.rs` | RFW pages (messages, gateways/new, dlq, relations, attributes) + data endpoints. |
+| `admin_ui.rs` | SDUI pages (messages, gateways/new, dlq, relations, attributes) + data endpoints. |
 | `server.rs` | State build (shell pool, DCR bus client, relay spawn) + routes. |
 
 ```mermaid
@@ -264,7 +264,7 @@ stateDiagram-v2
 | `/v1/messages/{id}/read` | POST | Shield `sentin8:post:read` | idempotent; emits the read receipt `sentin8:post:notification:read` via the local outbox in the SAME transaction. |
 | `/v1/dlq` · `/v1/dlq/{id}/replay` (alias `/v1/messages/{id}/replay`) | GET/POST | read / `post:write` | replay re-pends the delivery. |
 | `/v1/gateways` | GET/POST | read / `post:write` | sys/org creation requires `sentin8:sys:admin`; env forced to `SYSTEM_ENV_ID`. |
-| `/v1/gateways/{id}` (+ `/delete` alias) | DELETE/POST | `post:write` | RFW alias. |
+| `/v1/gateways/{id}` (+ `/delete` alias) | DELETE/POST | `post:write` | SDUI alias. |
 | `/v1/gateways/test` | POST | `post:write` | dispatch smoke through the adapter seam. |
 | `/v1/admin/ui/{page}`, `/v1/admin/{resource}` | GET | `has_any_scope(post:read|post:write|sys:admin|sys:org:admin|sys:env:admin)` | `target_env_id` required. |
 | `/v1/admin/policy-*`, `/v1/admin/relations*`, `/v1/admin/attributes*` | mixed | `sentin8:post:policy:read|write` + Shield | local admin surface (not the shared generic). |

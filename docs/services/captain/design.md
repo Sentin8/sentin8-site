@@ -40,7 +40,7 @@ There is exactly one captain per machine.
 graph TD
     subgraph OPS["Operators"]
         CLI["sentin8-cli (device flow)"]
-        RFW["dash RFW pages"]
+        SDUI["dash SDUI pages"]
     end
     subgraph CAP["sentin8:captain (one per machine)"]
         SRV["TCP API + UDS captain.sock"]
@@ -252,12 +252,12 @@ to the 300 s cap on types no caller asked to spawn.
 | `/v1/captain/services` (list/get/post-action) | GET/POST | Shield `sentin8:captain:admin` | instance lifecycle: `restart|stop|start|upgrade`; captain-self → 409. |
 | `/v1/captain/upgrade-status|upgrade-stream|startup-stream|shutdown-stream` | GET | gate | 2s polls; terminal `complete/aborted/rolled_back`. The **startup-stream** additionally emits a first-class `alert` SSE event per crash-looped service (give-up after `MAX_RESTARTS`): `{service, restarts, reason, log_path}` - read from the `captain: alerts` HASH, cleared when the service next reaches `Active` - **on ANY path** (self-heal respawn, last-resort spawn, boot adoption, manual start): the monitor clears the alert on every healthy probe of an Active instance (idempotent HDEL), not only the `Starting → Active` transition - an adopted instance never passes through `Starting`, and a transition-only clear left stale alerts on healthy services for a whole session (follow-up, 2026-10-17) (supervisor records on give-up, monitor clears on recovery; a failed boot is an operator-visible event, never a bare "waiting on" loop ending in timeout). |
 | `/v1/captain/machines` | GET | gate | `captain:host:*` scan. |
-| `/v1/captain/alerts` | GET | gate | **give-up alert list** - every service captain gave up on (`MAX_RESTARTS`) and that has not recovered yet; consumed by `captain services` (theMANUAL INTERVENTION REQUIRED block after the instance table) and the RFW surfaces. Cleared when the service reaches `Active`. |
+| `/v1/captain/alerts` | GET | gate | **give-up alert list** - every service captain gave up on (`MAX_RESTARTS`) and that has not recovered yet; consumed by `captain services` (theMANUAL INTERVENTION REQUIRED block after the instance table) and the SDUI surfaces. Cleared when the service reaches `Active`. |
 | `/v1/captain/catalog` · `POST /merge-catalog` · `POST /start-services` | GET/POST | gate | runtime catalog + local start (RCE boundary - catalog-resolved only). |
 | `/v1/captain/instances` | POST | **M2M `sentin8:captain:instances:write`** (remote-spawn workload) or `sentin8:captain:admin` | **§11.4 remote spawn**: body `{service_types:[…]}`; the local start-services path restricted to the caller's own catalog + placement gates. A leader calling this on another machine places services there. |
 | `/v1/captain/shutdown` | POST | gate (or UDS peer) | graceful leave of self + children. |
 | `/v1/captain/autoscaler` · `/autoscaler/approve` | GET/POST | gate | pending queue decisions. |
-| `/v1/admin/ui/{page}`, `/v1/admin/{resource}` | GET/POST | gate | RFW overview + machines + pending actions. |
+| `/v1/admin/ui/{page}`, `/v1/admin/{resource}` | GET/POST | gate | SDUI overview + machines + pending actions. |
 | UDS `{run_dir}/captain.sock` | same minus admin/autoscaler | `SO_PEERCRED` uid 0/owner | local control plane. |
 
 Captain emits no Bus domain events; its publish surface is

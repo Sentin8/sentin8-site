@@ -32,7 +32,7 @@ graph TD
         POST["sentin8:post (gateway creds)"]
         FDX["openfin8:ca (provider tokens by ref)"]
         CRON["sentin8:cron (daily version-prune)"]
-        ADM["Admins (RFW)"]
+        ADM["Admins (SDUI)"]
     end
     subgraph SEC["sentin8:secrets"]
         API["/v1/secrets (CRUD · rotate · reveal · resolve · reads)"]
@@ -63,7 +63,7 @@ value-free by construction.
 | Module | Role |
 |---|---|
 | `handlers.rs` | Secret CRUD (`PUT/GET/DELETE`), rotate, history, reveal, resolve (`secrets://` / `sentin8-secrets://` / bare name), reads audit, maintenance (prune/re-encrypt), cron proxy-back (`/v1/internal/schedules/run`: expiry-scan + version-prune); `emit_event` (outbox with the caller's publisher identity); inline SQL (no separate store module). |
-| `admin_ui.rs` | RFW pages + admin CRUD + cross-env reveal/rotate (`resolve_env_id` requires admin roles for foreign envs). |
+| `admin_ui.rs` | SDUI pages + admin CRUD + cross-env reveal/rotate (`resolve_env_id` requires admin roles for foreign envs). |
 | `config.rs` | Master key load (fail-closed panic; dev-mode ephemeral key with loud warning), prune window, dev mode flag. |
 | `auth.rs` / `policy.rs` / `server.rs` / `registration.rs` | Certificate-or-bearer verification (platform workloads vs user/delegated callers) + raw-bearer extraction (publisher identity); Shield bridge; routes; self-description. |
 

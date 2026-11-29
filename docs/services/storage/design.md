@@ -29,7 +29,7 @@ graph TD
     subgraph CALLERS["Callers"]
         SVCS["Services (M2M: func · ai · app · …)"]
         BROWSER["Browsers (via BFF /proxy/storage or signed URLs)"]
-        ADM["Admins (RFW buckets)"]
+        ADM["Admins (SDUI buckets)"]
     end
     subgraph STOR["sentin8:storage"]
         API["/v1/storage/objects · /signed · /public"]
@@ -61,7 +61,7 @@ tokens scoped to one method with expiry checked before any IO.
 |---|---|
 | `storage.rs` | `StorageAdapter` trait (put/get/delete/list + defaulted exists/size/copy/move), `LocalFsAdapter` (traversal defense: component-level `ParentDir` rejection + canonicalize-deepest-existing + containment), `SignedUrlCodec` (issue/verify, GET/PUT methods). |
 | `handlers.rs` | Object CRUD (PUT/HEAD/GET/DELETE/list), signed dispatch (serve/upload), copy/move, public reads (platform + per-env), health; `emit_event` with the caller's publisher identity. |
-| `admin_ui.rs` | RFW overview/buckets pages + bucket admin (create/delete/upload/download/link) with cross-env authority checks. |
+| `admin_ui.rs` | SDUI overview/buckets pages + bucket admin (create/delete/upload/download/link) with cross-env authority checks. |
 | `server.rs` / `config.rs` / `registration.rs` / `openapi.rs` | State (adapter + codec + pool), routes, self-description (9 admin scopes, 10-permit scope-mirror set). |
 | `auth.rs` / `policy.rs` | Verify wrappers + raw-bearer extraction (publisher context); Shield bridge. |
 
@@ -185,7 +185,7 @@ stateDiagram-v2
 | `/v1/public/objects/{*path}` | GET | none | image extensions only (svg/png/jpg/jpeg/gif/webp/ico); platform org/env; `Cache-Control: public, max-age=3600`. |
 | `/v1/public/env/{env_id}/objects/{*path}` | GET | none | per-env variant; org resolved from env_id. |
 
-**Admin/RFW** (cross-env requires `sentin8:sys:admin|sys:env:admin|sys:org:admin`):
+**Admin/SDUI** (cross-env requires `sentin8:sys:admin|sys:env:admin|sys:org:admin`):
 
 | Endpoint | Method | Gate |
 |---|---|---|

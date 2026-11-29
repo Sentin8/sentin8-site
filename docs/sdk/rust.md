@@ -10,7 +10,7 @@ One cargo workspace, one facade crate, every shared plane:
 graph TD
     subgraph CORE["core layer"]
         ERR[errors] --- CRY[crypto] --- CFG[config]
-        IDE[idempotency] --- REG[registration] --- RFW[rfw]
+        IDE[idempotency] --- REG[registration] --- SDUI[sdui]
         OAS[openapi] --- MW[middleware] --- SD[service-discovery]
     end
     subgraph ID["identity layer"]
@@ -54,7 +54,7 @@ use sentin8::middleware;     // valkey_client(workload), etc.
 | `sentin8::bus` | contracts + client + membus + outbox |
 | `sentin8::shield` | RBAC + ABAC + ReBAC policy engine (live role resolution) |
 | `sentin8::shell` | 8-step authorization pipeline + audit journal |
-| `sentin8::rfw` | Remote UI definitions |
+| `sentin8::sdui` | Server-Driven UI definitions |
 
 Per-service SDK crates (`{svc}-client`/`{svc}-contracts`) live in each
 service's repo behind mini-facades (`sdk/` directory, package

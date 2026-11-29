@@ -55,7 +55,7 @@ canonical audit trail. The business value it delivers:
 | Vertical registry | `GET /v1/verticals/services`, `GET /v1/scopes/catalog` (open, pre-login) |
 | Notifications | Invitation mails via the local `post_outbox` queue (same transaction) + the `sys-post` pusher to Post's send API |
 | Events | Durable lifecycle events (outbox → Bus) + best-effort MemBus `domain:changed` for resolver refresh |
-| Admin surfaces | RFW admin UI + Shield policy-admin API |
+| Admin surfaces | SDUI admin UI + Shield policy-admin API |
 
 ### What the service does NOT own (business boundary)
 
@@ -192,7 +192,7 @@ best-effort, scope-tagged).
 
 ## 10. Open Business Questions
 
-- The bootstrap surface stays platform-level by design; per-app dashboards are RFW pages served by the owning service.
+- The bootstrap surface stays platform-level by design; per-app dashboards are SDUI pages served by the owning service.
 - `GET /v1/scopes/catalog` stays open as a documented pre-login exception (gating it is the alternative posture if exposure concerns grow).
 - `sys.app_environment_bindings` RLS policy is a known gap deferred out of this design (design-doc scope) (single-role server reads today).
 

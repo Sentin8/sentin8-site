@@ -47,7 +47,7 @@ delivers:
 | Data API | Query (scalar filters, declared-column sorts, limit ≤ 1000, keyset pagination), insert, update, delete (soft-delete only), optimistic concurrency via `resource_version` |
 | Posture surface | RLS drift detection per table (not enabled, not forced, missing policies) |
 | DDL audit trail | Append-only `ddl_audit` - one row per DDL operation with actor + detail |
-| Admin surfaces | RFW admin UI (overview, tables/new form, posture, audit, settings) + Shield policy-admin API |
+| Admin surfaces | SDUI admin UI (overview, tables/new form, posture, audit, settings) + Shield policy-admin API |
 | Events | Outbox-first lifecycle events (`sentin8:db:table:*`) - same transaction as the DDL |
 
 ### What the service does NOT own (business boundary)
@@ -125,7 +125,7 @@ Event family `db`; outbox-first (same transaction as the DDL - commit-atomic).
 |---|---|
 | Vertical developer | Creates logical tables for dynamic/domain data; uses the CRUD data API instead of designing physical schemas |
 | App developer | Stores per-env app data with tenant isolation guaranteed by construction |
-| Platform operator | Monitors posture (RLS drift), reviews the DDL audit trail, manages tables via the RFW admin UI |
+| Platform operator | Monitors posture (RLS drift), reviews the DDL audit trail, manages tables via the SDUI admin UI |
 | Compliance/audit | Reads the append-only DDL audit and lifecycle events |
 
 ## 7. KPIs / Success Criteria
@@ -156,7 +156,7 @@ Event family `db`; outbox-first (same transaction as the DDL - commit-atomic).
 6. Soft-deleted rows disappear from queries but remain physically present until a drop.
 7. Optimistic concurrency rejects stale updates via `resource_version`.
 8. Reserved/system columns cannot be written or filtered through the API; identifiers are sanitized.
-9. All admin surfaces (tables, posture, audit, settings) work via the RFW admin UI with proper gates.
+9. All admin surfaces (tables, posture, audit, settings) work via the SDUI admin UI with proper gates.
 
 ## 10. Open Business Questions
 

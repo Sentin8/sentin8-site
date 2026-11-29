@@ -128,7 +128,7 @@ mint tokens or publish signing keys. The business value it delivers:
 | API keys | Issuance and lifecycle management |
 | Sessions admin | Listing, inspection, termination of any user's session |
 | Provisioning API | Idempotent upserts of roles, role nesting, groups, group roles, group members, user roles into a target environment (env-scoped header) |
-| Admin UI (RFW) | Remote UI pages for all admin surfaces |
+| Admin UI (SDUI) | Server-Driven UI pages for all admin surfaces |
 | Security profiles admin | Platform/org/env-level security profile configuration |
 | Audit | Admin-facing audit query surface |
 
@@ -278,7 +278,7 @@ certs/Auth-local identity, DB, Valkey, and the owner-API seeds only).
 10. Every lifecycle change emits a payload-complete domain event; a Bus
     outage never loses events (outbox durability).
 11. Emails (verification/reset/MFA) arrive via Sentin8:Post.
-12. All admin surfaces are exposed via RFW admin UI pages.
+12. All admin surfaces are exposed via SDUI admin UI pages.
 13. Build clean, zero warnings; all service tests pass; every OIDF
     profile in scope is conformance-green locally before submission.
 14. A verifier relying party can request a wallet credential

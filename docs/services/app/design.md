@@ -68,7 +68,7 @@ graph TD
         SETUPH["setup_instance<br/>(install saga, atomic)"]
         CTX["runtime_context<br/>(header-identity, public)"]
         ADM["instance admin<br/>(domain/env-vars/flags/status)"]
-        UI["RFW admin UI + data<br/>(target_env_id REQUIRED)"]
+        UI["SDUI admin UI + data<br/>(target_env_id REQUIRED)"]
         PB["execute_internal_step"]
     end
     subgraph BG["Background tasks (tokio::spawn)"]
@@ -119,7 +119,7 @@ sequenceDiagram
     end
     H->>SYS: UPDATE status='active'
     H--)OUT: outbox event sentin8:app:instance:created
-    H-->>OP: 200 RFW redirect → instances
+    H-->>OP: 200 SDUI redirect → instances
 ```
 
 Failure branches: missing target env → 400; no RBAC membership → 403;
@@ -236,7 +236,7 @@ stateDiagram-v2
 | runtime | `GET /v1/app/runtime/context` | **public** (TLS-injected instance headers) | - |
 | admin | `/v1/app/admin/instances/{id}/(domain\|env-vars\|feature-flags\|status)`, `GET …/oauth-client`, `GET …/env-vars/resolve` | `app:instances:admin` | `instance:domain:updated`, `envvars:updated/resolved`, `featureflags:updated`, `status:updated` |
 | uninstall | `POST /v1/admin/instances/uninstall` | Shield + target env RBAC | `sentin8:app:instance:uninstalled` |
-| RFW | `GET /v1/admin/ui/{page}`, `GET /v1/admin/{resource}` | any of `store:read/store:admin/sys:admin/org:admin/env:admin` | - |
+| SDUI | `GET /v1/admin/ui/{page}`, `GET /v1/admin/{resource}` | any of `store:read/store:admin/sys:admin/org:admin/env:admin` | - |
 | internal | `POST /v1/internal/steps/execute` | Flow M2M bearer (`sentin8:app:steps:execute`-profile) | - |
 | health | `GET /v1/health` | none | - |
 
@@ -319,7 +319,7 @@ graph LR
     OJ[("app.audit_journal")] --> PUSH["audit push loop"]
 ```
 
-- Pool shared by store reads, install saga, RFW data; heavy paths (listing
+- Pool shared by store reads, install saga, SDUI data; heavy paths (listing
   lists) are single-query + RLS filtered.
 - The stat listener is the only continuously consuming task; reconnect
   backoff 2s; ACK per message.

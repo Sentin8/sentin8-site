@@ -35,7 +35,7 @@ runs domain logic itself.
 ```mermaid
 graph TD
     subgraph CALLERS["Callers"]
-        ADMIN["Admins (RFW + CLI)"]
+        ADMIN["Admins (SDUI + CLI)"]
         SVC["Services (create schedules)"]
     end
     subgraph CRON["sentin8:cron"]
@@ -73,7 +73,7 @@ schema - cron's rows are execution bookkeeping only.
 | `handlers.rs` | Schedule/job/DLQ CRUD + pause/resume/retry/republish; `begin_tenant_tx` (RLS on the same tx); `resolve_env_id` (target_env_id REQUIRED); `emit_event_tx` (outbox in the domain tx; failure aborts the domain write). |
 | `ticker.rs` | One spawned loop (default 60s): `cron.due_schedules()` (≤50) → process each under an advisory lock; retryable-pending drain (≤50) with claim-conditional UPDATE; backoff `60s × 2^retry` capped 3600s. |
 | `cron_expr.rs` | 5-field parser/evaluator: aliases (`@hourly`…), Vixie dom/dow OR semantics, strictly-after `next_after` with month fast-path and 4-year horizon, timezone-aware `next_after_in_tz` (chrono-tz: scans local wall time, maps back to UTC DST-safe earliest fold), `validate()`. |
-| `admin_ui.rs` | RFW pages (overview, jobs, schedules with row actions, schedules/new form) + data endpoints (RLS-contexted, `target_env_id` required). |
+| `admin_ui.rs` | SDUI pages (overview, jobs, schedules with row actions, schedules/new form) + data endpoints (RLS-contexted, `target_env_id` required). |
 | `config.rs` | Ticker interval, job timeout (parsed), per-process M2M settings + dev token fallback. |
 | `policy.rs` / `auth.rs` / `registration.rs` | Shield bridge; thin bearer verify; self-description. |
 
@@ -249,7 +249,7 @@ stateDiagram-v2
 | `/v1/schedules/{id}` | DELETE | Shield `sentin8:cron:write` | soft delete. |
 | `/v1/schedules/{id}` | PATCH | Shield `sentin8:cron:write` | `{status: "paused" | "active"}` - pause/resume via status; resume recomputes `next_run_at` from now. |
 | `/v1/schedules/{id}/pause` · `/resume` | POST | verify_token | resume recomputes `next_run_at` from now. |
-| `/v1/schedules/{id}/delete` | POST | Shield `sentin8:cron:write` | RFW row-action alias. |
+| `/v1/schedules/{id}/delete` | POST | Shield `sentin8:cron:write` | SDUI row-action alias. |
 | `/v1/jobs`, `/v1/jobs/{id}` | GET | verify_token | filters `schedule_id`/`status`, LIMIT 100. |
 | `/v1/jobs/{id}/retry` | POST | verify_token | failed → pending, immediate attempt. |
 | `/v1/dlq`, `/v1/dlq/{id}` | GET | verify_token | filter by `domain`. |

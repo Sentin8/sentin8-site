@@ -31,7 +31,7 @@
 | Security showcase | `/docs/security` + landing pillar strip |
 | Per-product detail | `/docs/services/{svc}` - use cases + API tables |
 | Developer onboarding | `/docs/developers` (single-repo story), `/docs/samples` |
-| Remote UI explanation | `/docs/developers/remote-ui` |
+| Server-Driven UI explanation | `/docs/developers/sdui` |
 | Harvested deep-dives | `/docs/reference/{unit}` - README/DESIGN/BUSINESS/SECURITY per unit |
 | Legal pages | `/privacy` + `/terms` - platform Privacy Policy and Terms of Service (the hosted-UI footer defaults) |
 | Vertical routing | showcase cards → `{vertical}.dev` |

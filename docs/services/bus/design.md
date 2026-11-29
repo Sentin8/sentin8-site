@@ -45,7 +45,7 @@ graph TD
         HTTPC["POST /v1/consume<br/>XREADGROUP (dedicated conn per blocking read)"]
         ACK["POST /v1/ack · /v1/nack"]
         DLQ["GET /v1/dlq · POST /v1/dlq/replay<br/>bus:dlq:{env} (sorted set)"]
-        ADMIN["Shield admin API + RFW UI"]
+        ADMIN["Shield admin API + SDUI UI"]
     end
     subgraph CONSUMERS["Consumers"]
         SVC["Direct consumers<br/>(bus-client SSE)"]
@@ -77,7 +77,7 @@ on the persistence side.
 | `sse.rs` | `GET /v1/consume/sse`: dedicated connection per client, `XGROUP CREATE … "$"`, 5s `XAUTOCLAIM` sweep (min-idle 60s, COUNT 20), `XREADGROUP COUNT 10 BLOCK 10s`, 15s heartbeat, pending-depth warn > 100. |
 | `consume_pool.rs` | The blocking-consume connection pool: a fixed set of GLIDE clients reserved per `POST /v1/consume` call for the lifetime of its `XREADGROUP … BLOCK` - blocking reads never share the shared command client (the same discipline `sse.rs` and the SDK `StreamSubscriber` enforce;). |
 | `auth.rs` | Bearer verify (JWKS) + token-tp filter (`access|m2m|delegated`) + jti replay guard + audience check + TLS-header cross-check (skipped for delegated). |
-| `admin_ui.rs` | RFW pages (overview, streams, consumers, metrics, dlq, policy) + data endpoints (SQL inbox, SCAN+XINFO consumers, ZRANGE dlq). |
+| `admin_ui.rs` | SDUI pages (overview, streams, consumers, metrics, dlq, policy) + data endpoints (SQL inbox, SCAN+XINFO consumers, ZRANGE dlq). |
 | `policy.rs` / `registration.rs` / `config.rs` / `openapi.rs` | Shield bridge + hot reload; self-description; env config; OpenAPI. |
 
 ```mermaid

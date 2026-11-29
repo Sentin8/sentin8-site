@@ -45,7 +45,7 @@ auditable, legally-presentable ceremony:
 | Evidence | Completed signature values + provider attestations + ceremony evidence, append-only, per-request evidence fetch |
 | Events | `sentin8:sign:request:created/viewed/signed/completed/declined/expired/failed` - payload-complete so consumers never call back |
 | Expiry | Stale open requests expire automatically (daily sweep) |
-| Admin | RFW admin UI (requests overview, evidence inspection, failed-request replay) + Shield policy administration |
+| Admin | SDUI admin UI (requests overview, evidence inspection, failed-request replay) + Shield policy administration |
 | Audit | Every transition journaled locally + spilled to the platform audit surface |
 
 ### What the service does NOT own (business boundary)
@@ -158,7 +158,7 @@ post service consuming these events.
    it; the retry curve runs 1s→5s→30s→2m→10m before terminal.
 7. No document bytes ever appear in the sign schema.
 8. All admin surfaces (requests, evidence, replay) render via the
-   RFW admin UI.
+   SDUI admin UI.
 9. Build clean, zero warnings; all tests green.
 
 ## 10. Open Business Questions

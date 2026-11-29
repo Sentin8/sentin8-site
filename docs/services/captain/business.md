@@ -55,7 +55,7 @@ rules. The business value it delivers:
 | Rolling upgrades | Zero-downtime swap: reserve port → start new → wait Active → stability window → drain old (gauge-polled) → stop; abort/rollback paths |
 | Control surfaces | HTTP API (Shield-gated) + UDS local control channel (`SO_PEERCRED`); SSE streams for upgrade/startup/shutdown progress || Autoscaling | In-machine scale evaluation (inert by pins + storm guard); machine provisioning (OpenTofu) behind leader lock with auto/manual/never profiles; LIFO scale-in that never retires the base |
 | **Fleet plane (DESIGN §11)** | **Placement enforcement at every spawn site; remote spawn (`POST /v1/captain/instances`) driven by the autoscaler leader's `captain-remote` M2M workload or the operator's `captain place`; fleet enrollment publication so any machine's acme verifies any machine's first-boot claim; OpenTofu module kit (docker/cloud/hypervisor); graceful-leave deprovision** |
-| Autoscaler approvals | Pending-request queue; operators approve/reject scale decisions from the RFW UI |
+| Autoscaler approvals | Pending-request queue; operators approve/reject scale decisions from the SDUI UI |
 | Bootstrap enrollment | Sealed enrollment record (AES-256-GCM, 0600, TTL re-stamped) brokered to workloads + acme so first-boot mTLS issuance works |
 | Metrics | procfs/cgroup sampling (CPU/RSS/FDs), per-instance traffic counters, host samples (saturation annotation) |
 | Fleet readiness | Ungated readiness endpoint (every catalog type has minimum Active instances) |
@@ -120,7 +120,7 @@ rules. The business value it delivers:
 | Storm guard | Max one instance per service type per tick |
 | Machine provisioning | Leader lock + cooldown; saturation ≥60s sustained + in-machine scaling exhausted + fleet < max + cooldown elapsed → provision; profiles `auto`, `manual` (queue → approval), `never`; unknown values fail safe |
 | LIFO scale-in | Sustained idle (≥600s) + fleet > min → newest machines leave first; the base machine is never deprovisioned |
-| Approvals | Pending queue (`captain:provision:pending`, 1h TTL); approve/reject from the RFW UI |
+| Approvals | Pending queue (`captain:provision:pending`, 1h TTL); approve/reject from the SDUI UI |
 | Remote-spawn-first | Before provisioning a NEW machine, the leader tries placing the busy service on an EXISTING machine (least-loaded, placement-admitting) - a new machine is spun only when no existing machine can host the workload |
 | Deployment trimming | `SENTIN8_SERVICES` picks the per-machine service subset - a machine boots exactly the services its placement allows |
 

@@ -590,7 +590,7 @@ required for data surfaces, no in-handler scope checks):
 | agents | `POST/GET /v1/agents`, `PUT/DELETE /v1/agents/{name}`, `POST/GET /v1/agent-policies` | `ai:agent:write` / `ai:agent:read` | `sentin8:ai:agent:updated` |
 | approvals | `GET /v1/approvals?state=pending`, `POST /v1/approvals/{id}/decide` | `ai:agent:approve` | `sentin8:ai:approval:decided` |
 | internal | `/v1/internal/traces/archive` (Cron proxy-back), `/v1/internal/schedules/run` (stale re-embed scan) | `ai:embedding:write` | archive events |
-| admin/RFW | `/v1/admin/ui/{page}`, `/v1/admin/{resource}`, shared policy admin | Shield | - |
+| admin/SDUI | `/v1/admin/ui/{page}`, `/v1/admin/{resource}`, shared policy admin | Shield | - |
 | health | `GET /v1/health` | none | - |
 
 **Event flow (outbox → Bus → trigger):**

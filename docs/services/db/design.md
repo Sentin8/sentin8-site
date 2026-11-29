@@ -44,7 +44,7 @@ graph TD
     end
     AUTH["sentin8:auth (JWKS verify)"]
     BUS["sentin8:bus POST /v1/produce"]
-    ADMIN["Admins (RFW + CLI)"]
+    ADMIN["Admins (SDUI + CLI)"]
     VERTICALS -- "M2M · Shield data:read|write" --> DAPI
     VERTICALS -- "M2M · Shield table:admin" --> TAPI
     ADMIN -- "Shield admin scopes" --> TAPI & POSTAPI
@@ -64,7 +64,7 @@ context must be set inside the caller's transaction.
 |---|---|
 | `handlers.rs` | Table lifecycle (create/alter/archive/drop/restore), data CRUD (query/insert/update/delete), posture, audit log, health; `emit_event_tx` (outbox inside the domain tx); `sanitize_identifier`, `resolve_physical_table`, `row_to_json`. |
 | `rls.rs` | `set_rls_context(_ext)` - tenant context setters (6-arg and 8-arg forms) run inside the caller's transaction. |
-| `admin_ui.rs` | RFW pages (overview, tables/new form, posture, audit, settings) + admin data + POST aliases delegating to the domain handlers. |
+| `admin_ui.rs` | SDUI pages (overview, tables/new form, posture, audit, settings) + admin data + POST aliases delegating to the domain handlers. |
 | `server.rs` / `config.rs` / `policy.rs` / `registration.rs` / `openapi.rs` | Router; env config; Shield bridge; self-description. |
 
 ```mermaid

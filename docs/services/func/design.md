@@ -33,7 +33,7 @@ graph TD
     subgraph CALLERS["Callers"]
         FLOW["sentin8:flow (BasicStep hooks)"]
         VERTICALS["Vertical services (posting hooks)"]
-        ADM["Admins (RFW upload/activate)"]
+        ADM["Admins (SDUI upload/activate)"]
     end
     subgraph FUNC["sentin8:func"]
         API["/v1/modules · /v1/modules/{id}/execute"]
@@ -82,7 +82,7 @@ The two inference paths available to a module are deliberately distinct:
 | `runtime.rs` | Wasmtime engine: fresh `Store` per invocation, fuel accounting, `ResourceLimiter` (memory), epoch deadline + ticker, LRU module cache, host builtins (`malloc`, `free`, `log`, `util_now`, `util_date_add`, `util_round`, `ai_infer`), per-import proxy-back targets, `substitute_args` templating. |
 | `handlers.rs` | Upload (Storage `put_if_absent` before row), list/get/delete/activate/validate/execute, feature gate, event emission, health. |
 | `store.rs` | Module metadata CRUD - every op = explicit tx + `set_rls` on the same connection; duplicate checks + unique indexes. |
-| `admin_ui.rs` | RFW overview/versions pages + data endpoints (`target_env_id` required). |
+| `admin_ui.rs` | SDUI overview/versions pages + data endpoints (`target_env_id` required). |
 | `server.rs` / `config.rs` / `registration.rs` | State (runtime + Storage M2M client + cache warm-up), routes, self-description. |
 
 ```mermaid

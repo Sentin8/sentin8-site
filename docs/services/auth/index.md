@@ -44,7 +44,7 @@ service verifies tokens minted here.
 | DCR | `POST /oauth/register` | interactive clients open; client_credentials requires mTLS cert |
 | Delegation | `POST /delegate/access-token` | verified M2M bearer + `sentin8:delegate:read` + `cnf` match |
 | Wallet | `/oauth/credentials*`, `/oauth/vp/response`, `/v1/auth/wallet/metadata` | bearer / VP verified |
-| Admin (RFW + API) | `/v1/admin/{users,roles,groups,oauth-clients,api-keys,sessions,memberships,invitations,audit}` | Shield admin scopes |
+| Admin (SDUI + API) | `/v1/admin/{users,roles,groups,oauth-clients,api-keys,sessions,memberships,invitations,audit}` | Shield admin scopes |
 | Provisioning | `POST /v1/admin/provision/{role,role_nesting,group,group_member,user_role}` | admin bearer + target env header; idempotent upserts |
 | SCIM | `/scim/v2/Users`, `/scim/v2/Groups` | `sentin8:scim:read`/`write` |
 

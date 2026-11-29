@@ -48,7 +48,7 @@ ever silently lost. The business value it delivers:
 | Delayed delivery | `POST /v1/schedule` + `GET /v1/scheduled` - future `deliver_at` events parked and released |
 | Reaping | The 10s reaper drains `bus:retry:{env}` (bounded retries → DLQ) and `bus:delayed:{env}` (→ XADD) so the sorted-set surfaces self-drain |
 | Observability | Stream listing, per-group lag metrics, `/v1/metrics`, traffic counters |
-| Admin surfaces | RFW admin UI (overview, streams, consumers, metrics, DLQ, policy) + Shield policy-admin API |
+| Admin surfaces | SDUI admin UI (overview, streams, consumers, metrics, DLQ, policy) + Shield policy-admin API |
 | Replay guard | jti replay protection for non-M2M tokens |
 | Audit | Structured audit emission on produce/ack/replay state changes; local audit journal |
 
@@ -101,7 +101,7 @@ ever silently lost. The business value it delivers:
 
 | Capability | Business rule |
 |---|---|
-| Admin UI (RFW) | Overview, streams, consumers, metrics, DLQ, policy pages; `target_env_id` required on data reads (no token-env fallback) |
+| Admin UI (SDUI) | Overview, streams, consumers, metrics, DLQ, policy pages; `target_env_id` required on data reads (no token-env fallback) |
 | Stream listing | SCAN-based (never KEYS - protects Valkey latency) |
 | Metrics | `/v1/metrics`, traffic counters, error-metrics publisher |
 | Policy hot-reload | Direct SSE consumer reloads Shield policies on `sentin8:sys:policy:updated`; invalidates the RoleResolver cache on identity events |
@@ -135,7 +135,7 @@ domain events (`{vertical}:{service}:{resource}:{operation}`) flow
 | Producing service | Writes its own outbox (same tx as the domain change) and calls the produce API - never touches Bus tables |
 | Direct consumer service | Subscribes via SSE/HTTP consumer groups, filters, processes, ACKs; dedupes on idempotency keys |
 | Sentin8:Func / Flow | Event-triggered functions and workflows consume the same streams |
-| Platform operator | Monitors streams, consumer lag, and metrics via the RFW admin UI |
+| Platform operator | Monitors streams, consumer lag, and metrics via the SDUI admin UI |
 | Operator on failure | Inspects the DLQ, replays messages manually (admin-gated) |
 | Compliance/audit | Reads the Bus's own audit trail for produce/ack/replay state changes |
 

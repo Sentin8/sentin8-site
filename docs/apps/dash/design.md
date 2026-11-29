@@ -24,7 +24,7 @@ custom_edit_url: https://github.com/Sentin8/sentin8-dash/edit/main/DESIGN.md
 - Organization and environment lifecycle screens: creation (slug derivation,
   availability checks, domain editing), settings, member viewing, branding
   management (org + env + merged preview), audit viewing.
-- **Generic Remote UI (RFW) hosting**: definition loading, rendering, data
+- **Generic Server-Driven UI (SDUI) hosting**: definition loading, rendering, data
   actions, navigation, and native-widget hosting for every registered
   service's admin pages.
 - Client-side gating UX (`RlsGuard`), live updates over WebSocket, client
@@ -49,7 +49,7 @@ graph TD
     subgraph DashApp["apps/dash"]
         SHELL["DashShell + RlsGuard"]
         PAGES["Native pages: bootstrap · org/env · settings · branding · audit"]
-        RFW["RfwPage + RfwRenderer"]
+        SDUI["SduiPage + SduiRenderer"]
         APIC["ApiClient / Sentin8Services"]
         WS["BffWebSocket"]
         AUTHP["AuthProvider"]
@@ -67,7 +67,7 @@ graph TD
     AUTHP -->|"GET /auth/session · POST /auth/refresh"| BFF
     PAGES -->|"GET/POST /v1/o, /v1/e, /v1/org/*, /v1/env/*, /v1/branding*, /v1/audit"| BFF
     SHELL -->|"GET /v1/verticals/services"| BFF
-    RFW -->|"GET /v1/admin/ui/{page} · admin data/actions"| BFF
+    SDUI -->|"GET /v1/admin/ui/{page} · admin data/actions"| BFF
     WS -->|"WS /ws"| BFF
     BFF -->|"token exchange + Bearer attach"| SYS
     BFF --> VERTS
@@ -97,7 +97,7 @@ graph TD
 graph TD
     subgraph Entry["main.dart"]
         APPWIDGET["DashApp: MaterialApp.onGenerateRoute (hash routes)"]
-        TABLE["_generateRoute route table + RFW catch-all"]
+        TABLE["_generateRoute route table + SDUI catch-all"]
         BRIDGE["test_bridge: window.sentin8Test*"]
     end
     subgraph Core
@@ -107,10 +107,10 @@ graph TD
         SHELL["DashShell (nav_shell)"]
         OBS["DashLogger / DashMetrics / DashAlerts"]
     end
-    subgraph RFWHost["rfw/"]
-        RFWPAGE["RfwPage"]
-        RENDERER["SDK RfwRenderer + RfwActions"]
-        CACHE["RfwCache"]
+    subgraph SDUIHost["sdui/"]
+        SDUIPAGE["SduiPage"]
+        RENDERER["SDK SduiRenderer + SduiActions"]
+        CACHE["SduiCache"]
         NATIVE["Native widget registry: policy_simulator (+ placeholders)"]
     end
     subgraph Pages
@@ -127,13 +127,13 @@ graph TD
     end
     APPWIDGET --> TABLE
     TABLE --> BOOT --> ORGS --> ENVS --> MISC
-    TABLE -->|"#/{service}/{page}"| RFWPAGE
+    TABLE -->|"#/{service}/{page}"| SDUIPAGE
     GUARD -->|"wraps scoped pages"| TABLE
     BOOT --> SHELL
-    RFWPAGE --> RENDERER --> NATIVE
-    RFWPAGE --> CACHE
+    SDUIPAGE --> RENDERER --> NATIVE
+    SDUIPAGE --> CACHE
     Pages --> SVC
-    RFWPAGE --> SVC
+    SDUIPAGE --> SVC
     SHELL --> SVC
     AUTHP --> SVC
     SVC -->|"fetch + headers + correlation + metrics"| OBS
@@ -190,13 +190,13 @@ sequenceDiagram
     B->>App: reload → BootstrapPage (see §2.2)
 ```
 
-### 2.4 Request Lifecycle - RFW admin page render + action
+### 2.4 Request Lifecycle - SDUI admin page render + action
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant B as Browser
-    participant R as RfwPage
+    participant R as SduiPage
     participant BFF as Sentin8:BFF
     participant SVC as Owning service
     B->>R: #/{service}/{page}?env=...
@@ -244,13 +244,13 @@ The console holds no server data of its own. Client-held state:
 | Auth state (`isAuthenticated, token('bff-session') marker, userId, organizationId, environmentId, scopes, featureVersion`) | `AuthProvider` | tab session | Session-driven gating and shell identity |
 | CSRF token | `AuthProvider` → `ApiClient` | tab session | `X-BFF-CSRF` on mutations |
 | Derived URLs (`_bffBaseUrl = https://bff.<host>`, `_sentin8Domain`) | `AuthProvider` | tab session | Single backend authority |
-| Service catalog (`VerticalService` list + pages) | fetched by shell/RFW | render scope | Dynamic nav + tab bar |
-| RFW definitions (`AdminUiPage`/`AdminUiResponse`) | `RfwCache` (SDK) | page session | Page-definition reuse |
+| Service catalog (`VerticalService` list + pages) | fetched by shell/SDUI | render scope | Dynamic nav + tab bar |
+| SDUI definitions (`AdminUiPage`/`AdminUiResponse`) | `SduiCache` (SDK) | page session | Page-definition reuse |
 | Nav collapse boolean | `localStorage['dash.rail.collapsed']` | persistent | Shell ergonomics |
 | Correlation id (`dsh-<epoch>-<rand>`) | `observability.dart` | tab session | Request tracing |
 | Logger ring (1000) / metrics / alert windows | `observability.dart` | tab session | In-memory diagnostics |
 
-Platform-scoped RFW routes use the platform system org/env ids
+Platform-scoped SDUI routes use the platform system org/env ids
 (`00000000-0000-0000-0000-000000000001/2`) as target context.
 
 Data sources consumed (read models, all via BFF proxy): orgs, orgs' envs,
@@ -282,14 +282,14 @@ carry `X-BFF-CSRF`; scoped calls carry `X-BFF-Target-Env-Id` or
 | sys | `GET /v1/bootstrap` · `GET/POST /v1/o` · `GET/PUT/DELETE /v1/org/{id}` · `GET /v1/e?org_id=` · `POST /v1/e` · `GET /v1/env/{id}` · `DELETE /v1/env/{id}` · `PUT /v1/env/{id}/services` · `GET /v1/org/{id}/memberships` · `GET /v1/slug-available/{slug}` · `GET /v1/verticals/services` · `GET/PUT /v1/org/{id}/branding` · `GET/PUT /v1/env/{id}/branding` · `GET /v1/env/{id}/branding/merged` · `GET /v1/audit` · `GET /v1/readiness` · `GET /v1/health` · `GET /v1/scopes/catalog` |
 | auth | `GET /v1/admin/users/{userId}` · `GET /v1/admin/audit` (fallback) |
 | app | `GET/POST /v1/app/store/listings` · `PUT /v1/app/store/listings/{id}` · `DELETE /v1/app/store/listings/{id}` · `GET /v1/app/admin/instances?envId=` · `GET /v1/app/admin/instances/{id}` · `DELETE /v1/app/admin/instances/{id}` · `POST /v1/app/setup` |
-| any service (RFW) | `GET /v1/admin/ui/{page}[?type=]` · `GET/POST /v1/admin/{resource}` (+ absolute `/v1/...`) |
+| any service (SDUI) | `GET /v1/admin/ui/{page}[?type=]` · `GET/POST /v1/admin/{resource}` (+ absolute `/v1/...`) |
 | stat (unwired widget) | `GET /v1/data/traffic` |
 | per-service health (unwired page) | `GET /v1/health` |
 
 **Client routes (hash):** `#/` · `#/bootstrap` · `#/sign-in` · `#/sign-out` ·
 `#/org` · `#/org/create` · `#/auth/callback` · `#/home?org=` · `#/home?env=` ·
 `#/org/create` · `#/env/create?org=` · `#/settings?org|env=` ·
-`#/sentin8ors?org=` · `#/branding?org|env=` · `#/audit?env=` · RFW catch-all
+`#/sentin8ors?org=` · `#/branding?org|env=` · `#/audit?env=` · SDUI catch-all
 `#/{service}/{page?}` with `overview` default and extra props
 (`listing_id, instance_id, app_id, app_instance_id, type`); unresolved routes →
 `NotFoundPage`.
@@ -320,7 +320,7 @@ services it operates (observed client-side over `/ws`).
   not use yet (see Open Questions).
 - **Correlation**: `x-sentin8-correlation-id` on every request; errors also
   surfaced through in-memory metrics/alerts.
-- **Post-only mutations (RFW)**: form submissions are POSTs; update/delete
+- **Post-only mutations (SDUI)**: form submissions are POSTs; update/delete
   semantics ride POST-alias routes per the renderer contract.
 - **TLS/hosting posture**: served by Sentin8:Web behind the proxy (SPA
   fallback, asset streaming, `GET /v1/app/runtime/context`); single build per
@@ -362,7 +362,7 @@ flowchart TD
 - Request load is naturally low (console usage); no pooling beyond browser.
 - Recurring work: WebSocket reconnect loop only (no polling timers in active
   pages).
-- Caches: `RfwCache` for admin-UI definitions; service catalog fetched per
+- Caches: `SduiCache` for admin-UI definitions; service catalog fetched per
   shell render; no optimistic updates (server truth per action).
 - Build profile: `flutter build web --release --no-tree-shake-icons` via the
   root `build-flutter` target; tests run against Chrome
@@ -376,7 +376,7 @@ flowchart TD
    cookie storage.
 4. No service/vertical name is compiled into routes, widgets, or clients -
    everything is runtime metadata.
-5. RFW admin mutations are POSTs; renderer never issues direct
+5. SDUI admin mutations are POSTs; renderer never issues direct
    `DELETE`/`PUT` to services.
 6. Client gates are advisory; enforcement is always backend RLS + Shield.
 7. No `provider`-package state injection despite the dependency (direct
@@ -395,18 +395,18 @@ graph TD
 
 - The app-level suite covers page rendering and widget logic (`flutter test
   --platform chrome` via `make test-flutter`).
-- E2E journeys (sign-in, org/env creation, listing creation via RFW, sign-out)
+- E2E journeys (sign-in, org/env creation, listing creation via SDUI, sign-out)
   operate exclusively through the UI and BFF proxy, mirroring the platform's
   e2e testing rules.
 - Deliberately not covered here: BFF/service behavior, backend authorization
-  matrix, vertical admin-page content (each service's own tests + RFW contract
+  matrix, vertical admin-page content (each service's own tests + SDUI contract
   tests).
 
 ## 10. Open Questions
 
 - **Unreachable code cluster**: the go_router-era router/app/middleware, the
   duplicate shell pages, the native app-store/instance/setup/health pages, and
-  the metrics table are compiled but not routed. Delete-in-favor-of-RFW or
+  the metrics table are compiled but not routed. Delete-in-favor-of-SDUI or
   promote-to-native is an unresolved product/architecture decision.
 - **Event channel mismatch**: dash consumes domain events over `/ws`, which
   the BFF contract assigns to chat; migrating live updates to SSE

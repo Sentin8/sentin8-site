@@ -50,7 +50,7 @@ one durable message record. The business value it delivers:
 | Templates | `post.templates` (`(env, key, locale)` → subject/body) with `{{var}}` substitution; branding resolves into render vars |
 | Preferences | Per-user `notification_preferences` - muted categories, quiet-hours windows; consulted before external channels attempt (the View channel always delivers) |
 | Message management | List/get/content/read (idempotent, COALESCE), unread counts |
-| Admin surfaces | RFW admin UI (messages, gateways, DLQ, relations, attributes) + a LOCAL Shield policy-admin surface |
+| Admin surfaces | SDUI admin UI (messages, gateways, DLQ, relations, attributes) + a LOCAL Shield policy-admin surface |
 | Gateway test | `POST /v1/gateways/test` - dispatch smoke through the adapter seam |
 
 ### What the service does NOT own (business boundary)
@@ -92,7 +92,7 @@ one durable message record. The business value it delivers:
 
 | Capability | Business rule |
 |---|---|
-| Admin UI (RFW) | Messages, gateways/new, DLQ, relations, attributes pages; `target_env_id` required |
+| Admin UI (SDUI) | Messages, gateways/new, DLQ, relations, attributes pages; `target_env_id` required |
 | Local policy admin | Full Shield surface (policy sets, relations, attributes, decisions) - write-time validation (422), 64 KiB caps (413), platform-origin rows enroll-managed (409 on overwrite), tenant sets start in `shadow`, version bumps on upsert |
 | Gateway test | Dispatch smoke through the adapter seam |
 

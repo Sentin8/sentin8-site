@@ -72,7 +72,7 @@ enrollment). A few that exist today:
   cases, and its API surface.
 - **[Developers](/docs/developers)** - the single-repo dev story:
   clone one repo, `cargo build`, done.
-- **[Remote UI](/docs/developers/remote-ui)** - how admin UIs are
+- **[Server-Driven UI](/docs/developers/sdui)** - how admin UIs are
   rendered with zero compile-time coupling.
 - **[Samples](/docs/samples)** - code against the platform from cURL,
   Rust, and Dart.

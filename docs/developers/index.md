@@ -72,6 +72,6 @@ aggregation build and e2e sweep across the whole public tree.
 
 ## Further reading
 
-- [Remote UI](/docs/developers/remote-ui) - the RFW contract
+- [Server-Driven UI](/docs/developers/sdui) - the SDUI contract
 - [Samples](/docs/samples) - first calls against the platform
 - [Security](/docs/security) - what your code inherits by construction

@@ -29,5 +29,5 @@ it. No direct cross-service HTTP telemetry calls exist anywhere.
 | `/v1/health` | GET | none |
 | `/v1/metrics` | POST | MemBus telemetry ingest (`stat:telemetry`) - no HTTP surface |
 | `/v1/metrics` | GET | Shield `sentin8:stat:read` - query aggregated series |
-| `/v1/admin/ui/{page}` | GET | RFW admin pages |
+| `/v1/admin/ui/{page}` | GET | SDUI admin pages |
 

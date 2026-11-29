@@ -38,5 +38,5 @@ membership (read-your-writes on the fundamental path).
 | Envs | `POST/GET /v1/e`, `GET /v1/env/{id}` | Shield env scopes |
 | Resolve | `GET /v1/resolve/hostname` | cert-bound M2M (`sentin8:sys:instances:read`) |
 | Audit | `POST /v1/audit`, `GET /v1/audit` | `sentin8:sys:audit:write` / read |
-| Admin (RFW) | `/v1/admin/ui/{page}`, `POST /v1/admin/{resource}` | Shield admin scopes |
+| Admin (SDUI) | `/v1/admin/ui/{page}`, `POST /v1/admin/{resource}` | Shield admin scopes |
 

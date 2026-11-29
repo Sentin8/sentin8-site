@@ -45,7 +45,7 @@ business value it delivers:
 | Trust anchor distribution | Root CA download endpoints; automatic install into OS + Chromium/NSS trust stores |
 | Certificate revocation | Admin revocation (metadata + event announcement) |
 | Protocol surface | Full RFC 8555 flow: directory, nonces, accounts, orders, authorizations, HTTP-01 challenges, finalize, cert download, revoke |
-| Admin surfaces | RFW admin UI (overview, certificates list, settings); Shield policy-admin API and Policy Studio aliases |
+| Admin surfaces | SDUI admin UI (overview, certificates list, settings); Shield policy-admin API and Policy Studio aliases |
 | Mint protection | Admission control on every mint endpoint: a bounded shared mint queue answers `503 Service Busy + Retry-After` when the CA signing path is saturated - overload is loud and self-draining, never a silent caller timeout (the failure that cascade-killed fresh services via captain's probe watchdog) |
 | Events | CA lifecycle events to Sentin8:Bus (observability/audit) |
 
@@ -93,7 +93,7 @@ business value it delivers:
 
 | Capability | Business rule |
 |---|---|
-| Admin UI (RFW) | Overview, certificates (newest 500 entries), settings pages |
+| Admin UI (SDUI) | Overview, certificates (newest 500 entries), settings pages |
 | Policy admin | Shared Shield policy-admin API + Policy Studio aliases (policy sets, relations, attributes) |
 | Certificate revocation | Admin revoke marks metadata + announces `sentin8:acme:certificate:revoked` |
 | Events | account:created, order:created, order:finalized, clientcert:issued, certificate:revoked - observability/audit signal only (no registered consumers) |
@@ -135,7 +135,7 @@ failure is warn-and-drop (at-least-once is not required).
 
 | Persona | What they do with Sentin8:Acme |
 |---|---|
-| Platform operator | Views/revokes certificates via the RFW admin UI; manages settings; manages Shield policies |
+| Platform operator | Views/revokes certificates via the SDUI admin UI; manages settings; manages Shield policies |
 | Platform service (workload) | Obtains its mTLS client cert at first boot (enrollment/self-issuance); renews its identity |
 | Service TLS library (on-demand SNI) | Fetches server certificates over the ACME flow when an unknown SNI arrives |
 | Upstream ACME clients | Order external domains via the proxy path |
@@ -167,7 +167,7 @@ failure is warn-and-drop (at-least-once is not required).
 3. The platform Root CA is installed in the OS and Chromium/NSS trust stores on every fleet node (browsers show the platform's own green padlock).
 4. A workload can re-issue its own client cert (self-issuance) and an operator can provision any declared workload's cert (issue scope).
 5. Client-cert private keys are returned exactly once and never persisted server-side.
-6. Admin can list certificates (bounded inventory), revoke any certificate by id, and manage settings via the RFW admin UI.
+6. Admin can list certificates (bounded inventory), revoke any certificate by id, and manage settings via the SDUI admin UI.
 7. External domains are orderable via the upstream public ACME proxy.
 8. All ACME protocol endpoints work per RFC 8555 (directory, nonces, accounts, orders, authz, challenges, finalize, download, revoke).
 9. Lifecycle events are published for account/order/cert changes.

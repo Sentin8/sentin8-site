@@ -54,7 +54,7 @@ graph TD
         DCR["DCR /oauth/register<br/>(cert-bound for client_credentials)"]
         IDP["Identity surface<br/>sign-in/up/out · sessions · MFA · passkeys ·<br/>recovery · app passwords · branding"]
         RBAC["RBAC + provisioning API<br/>/v1/admin/provision/*"]
-        ADMIN["Admin API + RFW UI"]
+        ADMIN["Admin API + SDUI UI"]
         JWKS["JWKS + signing keys<br/>(ML-DSA-65 / RS256)"]
         HOOKS["Webhook relay + outbox"]
         WALLET["Wallet surface<br/>OID4VCI issuer · OID4VP verifier · SD-JWT"]
@@ -92,7 +92,7 @@ graph TD
         DCR["dcr.rs - RFC 7591/7592"]
         ID["identity handlers - sign-in/up, sessions,<br/>MFA (RFC 6238), passkeys (WebAuthn),<br/>recovery, app-passwords"]
         LOGIN["login_page.rs - HTML login form<br/>(automated clients)"]
-        ADM["admin.rs - users/roles/groups/clients/<br/>sessions/api-keys/memberships/audit + RFW"]
+        ADM["admin.rs - users/roles/groups/clients/<br/>sessions/api-keys/memberships/audit + SDUI"]
         PROV["provision.rs - /v1/admin/provision/*"]
         SCIMR["scim.rs - SCIM 2.0 (RFC 7643/7644)"]
         WALLET["wallet.rs + sd_jwt.rs + oid4vci.rs"]
@@ -458,7 +458,7 @@ In brief:
 | delegated | `POST /delegate/access-token` | verified M2M bearer + `sentin8:delegate:read` + cnf match (RFC 8693) |
 | wallet | `/oauth/credential`, `/oauth/deferred_credential`, `/oauth/nonce`, `/oauth/notifications`, `/oauth/vp/response`, `/oauth/credentials/*` | bearer/DPoP + proof verification (OID4VCI §7.2) / VP verified (SD-JWT) |
 | consent | `/v1/auth/consent/*` | session-validated; proxied to owning vertical |
-| admin | `/v1/admin/*` + RFW UI | `route_guard` + Shield |
+| admin | `/v1/admin/*` + SDUI UI | `route_guard` + Shield |
 | provisioning | `/v1/admin/provision/*` | admin bearer + target-env header, idempotent upserts |
 | SCIM | `/scim/v2/*` | `sentin8:scim:read`/`write` (RFC 7644 §2.2) |
 | recovery | `/v1/password/reset(+confirm)`, `/v1/email/verify(+confirm)` | none (enumeration-safe, token-gated confirm) |
@@ -468,7 +468,7 @@ the `#[utoipa::path]` annotations + the `#[openapi(paths(...))]` list in
 `src/openapi.rs`; `docs/openapi.json` is the dumped artifact via
 `--print-registration -section=openapi` (regenerated, never hand-edited).
 The generic Shield handlers bind annotated wrappers in `src/policy_docs.rs`
-and the RFW POST-aliases bind `src/rfw_aliases.rs`.
+and the SDUI POST-aliases bind `src/sdui_aliases.rs`.
 
 **Tenant-aware issuer on every token mint (OIDC Core §3.1.3.7).** `iss`
 is `https://auth.{env-domain}` - the tenant's own auth host, where the
@@ -3841,7 +3841,7 @@ link resolves in §12.
 | Identity | `/v1/sign-in\|up\|out`, `/v1/session`, `/v1/branding`, `/v1/password/reset(+confirm)`, `/v1/email/verify(+confirm)`, `/v1/mfa/*`, `/v1/passkey/*`, `/v1/me/app-passwords` | RFC 6238, RFC 4648, WebAuthn |
 | SSO federation | `/v1/sso/{id}/authorize\|callback`, `/v1/saml/metadata\|acs/{id}` | OIDC Core (federation), SAML 2.0 |
 | SCIM | `/scim/v2/Users[/{id}]`, `/scim/v2/Bulk`, `/scim/v2/Groups`, `/scim/v2/ServiceProviderConfig`, `/scim/v2/ResourceTypes` | RFC 7643 + RFC 7644 (Bulk §3.7) |
-| Admin / Shield / security | `/v1/admin/*` (+RFW UI), `/v1/admin/policy-sets[...]`, `/v1/admin/{relations,attributes}`, `/v1/security-profile`, `/v1/admin/security[...]` | Shield policy plane; RFW (platform §4.15) |
+| Admin / Shield / security | `/v1/admin/*` (+SDUI UI), `/v1/admin/policy-sets[...]`, `/v1/admin/{relations,attributes}`, `/v1/security-profile`, `/v1/admin/security[...]` | Shield policy plane; SDUI (platform §4.15) |
 | Internal | `POST /v1/internal/keys/rotate` | cron proxy-back, §8 |
 | Edge middleware | `route_guard` (admin backstop), `token_no_store_middleware` | RFC 6749 §5.1, RFC 7662 §4, RFC 8705 §5 |
 

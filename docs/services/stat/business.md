@@ -47,7 +47,7 @@ delivers:
 | Alerts | Curated spike/drop rules (event spike ×3 over volume ≥100; conversion drop ≤0.5) + per-property custom rules (`threshold`, `anomaly`) with admin CRUD |
 | Events | Ingest notices, CRUD events, `aggregate:updated` (payload-complete), alert events - via direct produce and the shared inbox/outbox |
 | Audit volume metrics | Consumes `sentin8:sys:audit:recorded` and increments per-service audit-volume counters |
-| Admin surfaces | RFW admin UI (overview, properties/new, accounts/new, events, metrics, policy) + alert-rule CRUD + reaggregate; Shield policy-admin API |
+| Admin surfaces | SDUI admin UI (overview, properties/new, accounts/new, events, metrics, policy) + alert-rule CRUD + reaggregate; Shield policy-admin API |
 
 ### What the service does NOT own (business boundary)
 

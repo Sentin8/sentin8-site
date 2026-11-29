@@ -33,7 +33,7 @@ graph TD
     subgraph CALLERS["Callers"]
         CRON["sentin8:cron (scheduled resumes)"]
         SVC["services (initiate, retry, repair)"]
-        ADM["Admins (RFW)"]
+        ADM["Admins (SDUI)"]
     end
     subgraph FLOW["sentin8:flow"]
         API["/v1/workflows · /v1/handlers · /v1/internal/*"]
@@ -67,13 +67,13 @@ service re-verifies the caller and enforces its own Shield gate.
 | Module | Role |
 |---|---|
 | `engine.rs` | Sequential step loop: set `processing` → execute current step → honor `on_error`/`next_step`/branch → persist final state; emits lifecycle events on the way. |
-| `types.rs` | Wire types (`StepDef`, `LogicVersion`, `StepResult`, `CallbackConfig`, `ProxyBackRequest/Response`, `WorkflowRecord`) with string-tolerant deserializers (RFW forms). |
+| `types.rs` | Wire types (`StepDef`, `LogicVersion`, `StepResult`, `CallbackConfig`, `ProxyBackRequest/Response`, `WorkflowRecord`) with string-tolerant deserializers (SDUI forms). |
 | `steps_generic.rs` | The 8 built-in executors and `StepOutcome::{Proceed, Waiting}`; `state_waiting()` parks with optional `scheduled_at`. |
 | `proxy_back.rs` | Domain-step proxy-back + in-memory `HandlerRegistry` (env profiles at boot + `POST /v1/handlers/register`). |
 | `func_integration.rs` | WASM hook execution via the Func client. |
 | `store.rs` | Persistence: insert/get/list/update with context-on-same-tx; outbox inserts; logic reload. |
 | `handlers.rs` | Lifecycle verbs (create/list/get/retry/repair/cancel/resume/register), internal schedule-run + async-callback, health. |
-| `admin_ui.rs` | RFW overview/workflows/new/steps pages + shared policy pages; data endpoints require `target_env_id`. |
+| `admin_ui.rs` | SDUI overview/workflows/new/steps pages + shared policy pages; data endpoints require `target_env_id`. |
 
 ```mermaid
 graph TD

@@ -56,7 +56,7 @@ graph TD
     subgraph signsvc["sentin8-sign (service repo)"]
         subgraph api["API layer"]
             H["handlers.rs"]
-            AUI["admin_ui.rs (RFW)"]
+            AUI["admin_ui.rs (SDUI)"]
         end
         subgraph domain["Domain"]
             CER["Ceremony state machine (in handlers, tx-scoped)"]
@@ -89,7 +89,7 @@ other platform service.
 
 Components:
 - **Router** (`server.rs`): request CRUD + ceremony endpoints + admin
-  (RFW) + Shield policy-admin surface.
+  (SDUI) + Shield policy-admin surface.
 - **Handlers** (`handlers.rs`): the ceremony state machine, executed
   inside explicit tenant transactions; events ride the outbox in the
   same transaction.
@@ -204,8 +204,8 @@ stateDiagram-v2
 | `POST /v1/requests/{id}/view` | public (signer) | `sentin8:sign:signer:read` | `sentin8:sign:request:viewed` |
 | `POST /v1/requests/{id}/approve` | public (signer, session-bound) | `sentin8:sign:signer:write` | `sentin8:sign:request:signed` / `:declined` / `:completed` |
 | `GET /v1/requests/{id}/evidence` | public | `sentin8:sign:request:read` | - |
-| `POST /v1/admin/sign/...` | admin (RFW) | `sentin8:sign:admin` | - |
-| `GET /v1/admin/ui/{page}` | admin (RFW) | `sentin8:sign:admin` | - |
+| `POST /v1/admin/sign/...` | admin (SDUI) | `sentin8:sign:admin` | - |
+| `GET /v1/admin/ui/{page}` | admin (SDUI) | `sentin8:sign:admin` | - |
 | `POST /v1/internal/schedules/run` | cron proxy-back | internal (M2M) | `sentin8:sign:request:expired` |
 | Shield policy-admin (`/v1/admin/policy-sets/...`) | admin | `sentin8:sign:policy:*` | - |
 

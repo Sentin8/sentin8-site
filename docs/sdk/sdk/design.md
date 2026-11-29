@@ -18,7 +18,7 @@ custom_edit_url: https://github.com/Sentin8/sentin8-sdk/edit/main/DESIGN.md
 ### 1.1 What the SDK repo owns
 
 - **24 shared-plane crates** (SDD §2.1): core ×10 (errors, crypto, config,
-  build-info, idempotency, registration, rfw, openapi, middleware,
+  build-info, idempotency, registration, sdui, openapi, middleware,
   service-discovery), identity ×4 (jwt, fapi, m2m, auth-client), tls ×2
   (tls, tls-contracts), bus ×4 (bus-contracts, bus-client, membus, outbox),
   shield ×1, shell ×2 (shell, audit), facade ×1 (`sentin8`).
@@ -67,7 +67,7 @@ graph TD
         build_info
         idempotency
         registration
-        rfw
+        sdui
         openapi
         middleware
         service_discovery

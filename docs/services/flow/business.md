@@ -48,7 +48,7 @@ The business value it delivers:
 | Handler registry | Domain-keyed step-handler profiles (boot-seeded + runtime registration) |
 | Persistence | Every transition persisted before the next step; inline `logic` copy per instance (crash-resumable) |
 | Events | Lifecycle events through the durable outbox (same transaction as the transition) |
-| Admin surfaces | RFW admin UI (overview, workflows, new, steps pages) + Shield policy-admin API |
+| Admin surfaces | SDUI admin UI (overview, workflows, new, steps pages) + Shield policy-admin API |
 
 ### What the service does NOT own (business boundary)
 
@@ -129,7 +129,7 @@ commit-atomic).
 | Persona | What they do with Sentin8:Flow |
 |---|---|
 | Owning service | Defines logic templates (steps, on_error, branches); implements proxy-back step endpoints idempotently; registers handler profiles |
-| Platform operator | Watches workflow state in the RFW admin UI; retries failed runs; repairs with rewind; cancels; resumes waiting approvals |
+| Platform operator | Watches workflow state in the SDUI admin UI; retries failed runs; repairs with rewind; cancels; resumes waiting approvals |
 | Approver (human) | Makes the manual decision that resumes a `waiting` workflow - their authorization applies at execution time |
 | Compliance/audit | Reads lifecycle events and retained step results (even for failed/cancelled runs) |
 

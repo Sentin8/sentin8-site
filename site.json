@@ -291,7 +291,7 @@
       "name": "Sentin8:Dash",
       "repo": "sentin8-dash",
       "org": "Sentin8",
-      "summary": "The pure rendering host for every RFW admin UI - zero compile-time vertical knowledge."
+      "summary": "The pure rendering host for every SDUI admin UI - zero compile-time vertical knowledge."
     },
     {
       "slug": "auth-ui",
@@ -318,7 +318,7 @@
       "name": "sentin8 Flutter SDK",
       "repo": "sentin8-flutter",
       "org": "Sentin8",
-      "summary": "The one Flutter package: bootstrap, Bff8ApiClient, shell, theme, RFW renderer - native + web from a single import.",
+      "summary": "The one Flutter package: bootstrap, Bff8ApiClient, shell, theme, SDUI renderer - native + web from a single import.",
       "href": "/docs/sdk/flutter"
     }
   ],

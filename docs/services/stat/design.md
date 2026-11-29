@@ -73,7 +73,7 @@ with Shield evaluation; admin endpoints additionally require
 | `store.rs` | Property/account/funnel CRUD (RLS context on the same connection), `resolve_property` (public active-only lookup), `insert_event` (`ON CONFLICT (id, timestamp) DO NOTHING`), traffic-summary parsing (`tls.traffic.{from}→{to}.{count|latency_ms|errors}`), daily aggregates, DSL query over an 8-table allow-list. |
 | `data_api.rs` | Canned reports, metrics/traffic/sessions, funnels, retention, realtime (`ZCOUNT stat:realtime:{id}` over a 5-min window), DSL query (`400 QueryRequiresRawScan` for unsupported operations). |
 | `admin_api.rs` | Property/account CRUD with `target_env_id` REQUIRED; `emit_audit` (journal) + `emit_event` (inbox, family `stat`). |
-| `admin_ui.rs` | RFW pages (overview, properties/new, accounts/new, events, metrics + policy pages); RLS-scoped 100-row data queries. |
+| `admin_ui.rs` | SDUI pages (overview, properties/new, accounts/new, events, metrics + policy pages); RLS-scoped 100-row data queries. |
 | `auth.rs` / `policy.rs` / `server.rs` / `types.rs` / `config.rs` | Gate helpers (`require_measure`, `require_data_read`, `require_admin`); Shield bridge; routes/state; wire types + `PII_DENY_LIST` + `strip_pii`. |
 | `worker/mod.rs` | The embedded pipeline worker (background tasks spawned at state build): `run()` spawns the Bus SSE consume loop, the 30s DB fallback poll, the 60s rollup loop, the 60s alert evaluator, the Valkey pub/sub subscriber, and the hourly archive sweep. `sse_consume_loop` (SSE parse, `message_id` from JSON, `event_id` fallback, invalid-UUID skip+ACK), `process_one` (load → pipeline), `nack_with_retry` (nack ×`max_retries` at 1s, then ACK → DLQ owns poison). |
 | `worker/pipeline.rs` | `EventRecord::load`; `run_pipeline` stages 1-5+7; `upsert_metric` (counter=SUM / gauge=last-write via `infer_metric_type`), `upsert_aggregate`, `sha256_hash` (non-crypto), `run_archive_sweep` (retention spill to Storage, scheduled hourly). |
@@ -98,7 +98,7 @@ graph TD
     subgraph READ["Read plane"]
         DATA["data_api.rs"]
         ADMIN["admin_api.rs (target_env_id)"]
-        RFW["admin_ui.rs (RLS 100-row)"]
+        SDUI["admin_ui.rs (RLS 100-row)"]
     end
     subgraph STORAGE["Storage"]
         E2[("stat.events (partitioned)")]
@@ -289,10 +289,10 @@ stateDiagram-v2
 | `GET /v1/data/{reports|reports/{id}|metrics|traffic|sessions|retention|realtime}` | GET | Shield `sentin8:stat:data:read` + bearer | canned reports, daily aggregates, 5-min realtime. |
 | `POST /v1/data/funnels`, `GET /v1/data/funnels/{id}` | POST/GET | Shield `data:read` | funnel CRUD/read. |
 | `POST /v1/data/query` | POST | Shield `data:read` | DSL over 8 daily tables; unsupported ops → `400 QueryRequiresRawScan`. |
-| `/v1/admin/properties|accounts` (+delete/retention/settings) | GET/POST/PUT/DELETE | `require_admin` + Shield + `target_env_id` REQUIRED (400) | RFW-backed CRUD. |
+| `/v1/admin/properties|accounts` (+delete/retention/settings) | GET/POST/PUT/DELETE | `require_admin` + Shield + `target_env_id` REQUIRED (400) | SDUI-backed CRUD. |
 | `POST/GET /v1/admin/properties/{id}/alert-rules`, `DELETE .../alert-rules/{rule_id}` | POST/GET/DELETE | `require_admin` + Shield + `target_env_id` REQUIRED (400) | Per-property custom alert rules (stat README §7). Create validates `rule_type`, `comparator`, and `metric_name` against the known aggregates (400 on unknown); property-not-in-env is a 404. Reads/writes via one explicit tenant tx (context-set + statement on the same connection, §5). |
 | `POST /v1/admin/properties/{id}/reaggregate` | POST | `require_admin` + Shield + `target_env_id` REQUIRED (400) | Delete + rebuild the property's day-`metrics` rollups over a raw-events window (`{from,to}` RFC 3339, default last 30d, max 400 day buckets). Source: `stat.events` ONLY - a window past the property's retention horizon is a 400 citing §4.3.6 (archive spill boundary; Storage-archive replay is a separate raw-replay surface). One tx: context → delete buckets → set-based recompute (counter=SUM / gauge=last-write); audit row carries the window. |
-| `/v1/admin/ui/{page}`, `/v1/admin/{resource}` | GET | `require_admin` + `target_env_id` | RFW pages + data. |
+| `/v1/admin/ui/{page}`, `/v1/admin/{resource}` | GET | `require_admin` + `target_env_id` | SDUI pages + data. |
 | Shield admin API (`/v1/admin/policy-sets|relations|attributes…`) | mixed | policy-admin scopes | shared bridge. |
 | `/v1/health`, `/v1/readiness`, `/openapi.json` | GET | none | liveness / PG ping / spec. |
 

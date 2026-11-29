@@ -46,7 +46,7 @@ of running embedded schedulers. The business value it delivers:
 | Dead-letter queue | Retry exhaustion lands in `cron.dlq` with the failure reason; manual republish (fresh pending job, same-transaction DLQ removal) |
 | Job records | Execution history per schedule (status, timing, result, error); failed → retry path; job retry endpoint |
 | Events | Outbox-first domain events (same transaction as the change) for schedule/job/DLQ lifecycles |
-| Admin surfaces | RFW admin UI (overview, jobs, schedules with row actions, new-schedule form); Shield admin API |
+| Admin surfaces | SDUI admin UI (overview, jobs, schedules with row actions, new-schedule form); Shield admin API |
 | Observability | Ticker liveness (last-tick window) + counts on `/v1/health`; ticker metrics |
 
 ### What the service does NOT own (business boundary)
@@ -68,7 +68,7 @@ of running embedded schedulers. The business value it delivers:
 | Cron expressions | Full 5-field support with aliases, lists, ranges, steps, wildcards; Vixie dom/dow OR semantics (`7` == Sunday); DST-safe timezone evaluation |
 | One-shot schedules | `schedule_type: one_shot` fires once |
 | Soft delete | Deletes are status-based so audit trails and DLQ references stay resolvable |
-| Pause/resume | Status PATCH (RFW row-action alias); resume recomputes `next_run_at` from now |
+| Pause/resume | Status PATCH (SDUI row-action alias); resume recomputes `next_run_at` from now |
 | Listing | Schedules and jobs listable with filters (excludes deleted; jobs LIMIT 100) |
 
 ### 3.2 Execution & Delivery
@@ -122,7 +122,7 @@ failed emission aborts the domain write).
 | Persona | What they do with Sentin8:Cron |
 |---|---|
 | Owning service | Registers schedules (callback target + retry budget), implements the internal `/schedules/run` endpoint idempotently |
-| Platform operator | Views schedules/jobs/DLQ in the RFW admin UI; pauses/resumes schedules; republishes DLQ entries |
+| Platform operator | Views schedules/jobs/DLQ in the SDUI admin UI; pauses/resumes schedules; republishes DLQ entries |
 | Vertical developer | Delegates recurring domain work (statement regeneration, sweeps, renewals) instead of building an embedded scheduler |
 | Compliance/audit | Reads schedule/job lifecycle events and the audit journal |
 

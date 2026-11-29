@@ -58,7 +58,7 @@ platform service owns. The business value it delivers:
 | Feature gate | Per-env `sys.services` row; missing row = open (platform default); explicit disabled row closes the engine (409 on mutating endpoints) |
 | Events | Lifecycle events (created/deleted/activated) through the local outbox |
 | Observability | Fuel used + duration per execution; `func.execute` Stat metric (fire-and-forget) |
-| Admin surfaces | RFW admin UI (overview, versions pages) + Shield policy-admin API |
+| Admin surfaces | SDUI admin UI (overview, versions pages) + Shield policy-admin API |
 
 ### What the service does NOT own (business boundary)
 
@@ -143,7 +143,7 @@ hooks from verticals).
 | Vertical service | Registers posting hooks / custom reactions; supplies the proxy-back host-function map for domain data |
 | Sentin8:Flow | Invokes modules as workflow steps (BasicStep hooks) |
 | Sentin8:AI (agent plane) | Invokes modules as `func_module` tools, with the tool gateway enforcing schema, permission, and approval |
-| Platform operator | Manages module versions via the RFW admin UI; closes the WASM engine per env via the feature gate |
+| Platform operator | Manages module versions via the SDUI admin UI; closes the WASM engine per env via the feature gate |
 | Compliance/audit | Reads module lifecycle events, execution metrics (fuel/duration), and the AI traces an `ai_infer` call produced |
 
 ## 7. KPIs / Success Criteria
@@ -180,7 +180,7 @@ hooks from verticals).
 6. The feature gate closes the engine per env (409 on mutating endpoints); a fresh env defaults open.
 7. Active modules cannot be deleted; deletion cleans the metadata row, cache, and Storage object.
 8. Lifecycle changes emit events; executions emit fuel/duration metrics.
-9. All admin surfaces work via the RFW UI with proper gates; `target_env_id` is always explicit.
+9. All admin surfaces work via the SDUI UI with proper gates; `target_env_id` is always explicit.
 10. A module can call a model through `ai_infer` and receive an answer in one host call; the call appears in AI traces and charges the env budget.
 11. A module that needs multi-turn behaviour passes `conversation_id` and receives context-conditioned answers without holding history itself.
 12. A module bound as a `func_module` agent tool is invoked by an agent with schema-validated arguments and executes at most once per idempotency key.

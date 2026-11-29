@@ -45,7 +45,7 @@ The business value it delivers:
 | Uninstall | Org+env scoped uninstall emitting `sentin8:app:instance:uninstalled` |
 | Onboarding workflows | Flow step-handler profile (domain `app`): KYCCheckStep, ApprovalReviewStep (ManualDecision pause), DocumentUploadStep |
 | Usage metrics | SSE Bus consumer for `sentin8:stat:aggregate:updated` events → applies them as listing usage metrics; daily telemetry counters (`instances.count`, `listings.count`, `installs.daily`) via Cron + Stat |
-| Admin surfaces | RFW admin UI pages for instances, domains, feature flags, status |
+| Admin surfaces | SDUI admin UI pages for instances, domains, feature flags, status |
 | Events | Domain events via the local outbox (same transaction as the write) |
 
 ### What the service does NOT own (business boundary)
@@ -97,7 +97,7 @@ The business value it delivers:
 | Feature flags | Per-instance flag management |
 | Status admin | provisioning/active/maintenance/offline transitions via admin PUT |
 | OAuth client query | `GET …/oauth-client` for the instance's client record |
-| Admin UI (RFW) | Instance, domain, flags, status pages - gated by any of `store:read/store:admin/sys:admin/org:admin/env:admin` |
+| Admin UI (SDUI) | Instance, domain, flags, status pages - gated by any of `store:read/store:admin/sys:admin/org:admin/env:admin` |
 
 ### 3.4 Metrics & Telemetry
 

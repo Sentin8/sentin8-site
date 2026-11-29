@@ -73,7 +73,7 @@ value it delivers:
 | Distributed tracing | Every inference, tool call, and served request can be exported to an OpenTelemetry collector for cross-service tracing; export is a deployment decision that costs nothing when it is off |
 | Async AI jobs | Embedding, summary, classification, document-pipeline, and **memory-extraction** jobs consumed from the platform Bus (direct consumers, no Func hop); an inbound event can also open an agent turn |
 | Dead-letter queue | Failed-job capture with manual replay (`POST /v1/dlq/{id}/replay`) |
-| Admin surfaces | RFW admin UI pages for prompts, providers, traces, budgets, DLQ, evaluations, tools, agents, policies, and approvals; shared Shield policy admin |
+| Admin surfaces | SDUI admin UI pages for prompts, providers, traces, budgets, DLQ, evaluations, tools, agents, policies, and approvals; shared Shield policy admin |
 
 ### What the service does NOT own (business boundary)
 
