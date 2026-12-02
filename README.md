@@ -59,7 +59,7 @@ graph TD
 | `/docs/services/{svc}` | Per service: use cases · API surface table · events |
 | `/docs/apps/{app}` · `/docs/sdk/{rust,flutter}` | Apps and SDKs |
 | `/docs/developers/` · `sdui/` | Dev story · SDUI contract |
-| `/docs/samples/` | cURL / Rust / Dart first calls |
+| `/docs/samples/` | cURL / Dart first calls |
 | `/docs/reference/{unit}/` | Harvested README/DESIGN/BUSINESS/SECURITY per unit |
 
 ## 5. Development
