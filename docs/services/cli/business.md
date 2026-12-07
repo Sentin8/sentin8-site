@@ -1,5 +1,5 @@
 ---
-title: "sentin8-cli - Business rules (BRD)"
+title: "Sentin8:CLI - Business rules (BRD)"
 sidebar_label: "Business rules (BRD)"
 mdx:
   format: md

@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-title: "sentin8-cli - Product guide"
+title: "Sentin8:CLI - Product guide"
 sidebar_label: "Product guide"
 mdx:
   format: md

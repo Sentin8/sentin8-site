@@ -1,5 +1,5 @@
 ---
-title: "sentin8-cli - Security"
+title: "Sentin8:CLI - Security"
 sidebar_label: "Security"
 mdx:
   format: md

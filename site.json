@@ -270,7 +270,7 @@
     {
       "slug": "cli",
       "kind": "starter",
-      "name": "sentin8-cli",
+      "name": "Sentin8:CLI",
       "repo": "sentin8-cli",
       "org": "Sentin8",
       "summary": "Platform bootstrap & enrollment: db bootstrap, vertical init/enroll, captain control, catalog plumbing."
