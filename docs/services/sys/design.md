@@ -219,9 +219,12 @@ erDiagram
         uuid id PK
         uuid org_id FK
         uuid env_id FK
-        text scope "org|env"
+        text scope "org|env|app"
+        text app_id "NULL unless scope=app"
         text logo_url
         text logo_icon_url
+        text logo_url_light
+        text logo_icon_url_light
         text primary_color
         text accent_color
         text font_family
@@ -258,13 +261,56 @@ erDiagram
   (`00000000-…-0002`) for the platform plane; write policies require
   `sentin8_context_initialized()`. `sys_environments_select` needs the
   SYSTEM clause so `INSERT … RETURNING` re-checks the SELECT policy.
+
+### 3.1 Branding hierarchy
+
+Branding has exactly three scopes and one resolution order: **org base →
+env override → app override**, per field, non-empty wins. Every merge
+reads the rows fresh inside one tenant context; there is no cached
+branding anywhere in sys.
+
+```mermaid
+flowchart LR
+    ORG["sys.branding<br/>scope='org'<br/>env_id IS NULL<br/>app_id IS NULL"]
+    ENV["sys.branding<br/>scope='env'<br/>env_id = target"]
+    APP["sys.branding<br/>scope='app'<br/>env_id = target<br/>app_id = oauth_client_id"]
+    OUT["BrandingResponse<br/>(merged)"]
+    ORG -->|"base"| OUT
+    ENV -->|"override"| OUT
+    APP -->|"override"| OUT
+```
+
+- **Scope keys**: the uniqueness tuple is `(org_id, env_id, app_id, scope)`
+  with `NULLS NOT DISTINCT`, so the org row (`env_id` NULL, `app_id` NULL)
+  and every env/app row collide correctly on conflict. Org rows carry
+  both keys NULL; env rows carry `env_id`; app rows carry both.
+- **What keys the app scope**: `app_id` is the OAuth `client_id` string
+  (PKCE public client) that `sys.app_instances.oauth_client_id` records for
+  an installed app instance. The hosted Auth UI receives `client_id` on the
+  authorize redirect, so the same identifier resolves both the RFC 7591
+  display strip and the app branding row. Every scope is written by
+  Sentin8:Dash through this API (`sys:org:admin` / `sys:env:admin`);
+  Sentin8:Auth never writes `sys.branding` - it holds a declared
+  `SELECT` grant and merges the rows on the sign-in surface.
+- **Light-mode assets**: `logo_url_light` / `logo_icon_url_light` exist
+  because a dark logo is invisible on a light `theme_mode`. Per-field
+  non-empty merge applies to them exactly like every other column.
+- **Read paths**: `GET /v1/env/{env_id}/branding/merged` merges org → env
+  (admin preview); `GET /v1/env/{env_id}/branding/merged?app_id=…` adds
+  the app row. Sentin8:Auth's `GET /v1/branding?client_id=…` performs the
+  same org → env → app merge over its declared `sys.branding` SELECT
+  grant, so the hosted sign-in surface needs exactly one round trip and
+  no sys call on the request path.
+- **Emitted events**: `sentin8:sys:branding:org:updated` /
+  `:env:updated` / `:app:updated`. Consumers (Auth's TTL cache, App's
+  runtime context) refresh from the signal; a missed signal degrades to the
+  consumer's TTL.
 - **Gap**: `sys.app_environment_bindings` has no RLS statements in
   init.sql (single-role server reads today; the mandatory-RLS rule
   requires the policy).
 - **`sys.audit_events`** - canonical audit: `service` stamped from the
   verified M2M `client_id` (never caller-supplied); indexes by
-  `(service, timestamp DESC)`, `(env_id, timestamp DESC)`, correlation.
-- **`public.sentin8_boot_policy_load(service)`** - SECURITY DEFINER
+  `(service, timestamp DESC)`, `(env_id, timestamp DESC)`, correlation.- **`public.sentin8_boot_policy_load(service)`** - SECURITY DEFINER
   (search_path `sys, public`) - the sanctioned cold-start read for
   NOBYPASSRLS engines; `EXECUTE` granted to every `*_service` role via a
   dynamic `DO` loop.
@@ -307,7 +353,7 @@ stateDiagram-v2
 | **Applications** | CRUD under `/v1/env/{env_id}/applications`, bindings `/bindings`, custom domain | `sys:app:admin` / `sys:read`. |
 | **Memberships** | `GET/DELETE /v1/org/{org_id}/memberships` | `sys:read` / `sys:memberships:admin`. |
 | **Invitations** | list/create/accept/revoke under `/v1/org/{org_id}/invitations…` | `sys:memberships:admin`. |
-| **Branding** | org base, env override, `/merged` | `sys:read` / org+env admin. |
+| **Branding** | org base, env override, app override (`/v1/env/{env_id}/applications/{app_id}/branding`), `/merged[?app_id=]` | `sys:read` / `sys:org:admin` / `sys:env:admin`. The app scope keys on the OAuth `client_id` that `sys.app_instances.oauth_client_id` records; Dash edits all three scopes through this API. |
 | **Resolver (BFF/TLS)** | `/v1/resolve/hostname`, `/v1/app-instance/scopes`, `/v1/app-instance/auth-mode`, `/v1/env/{id}/auth-domain`, `/v1/env/{id}/app-custom-domain` | `sys:instances:read`. |
 | **Bootstrap** | `GET /v1/bootstrap` | `sys:read`. |
 | **Catalog** | `GET /v1/scopes/catalog`, `GET /v1/verticals/services` | open / `sys:read`. |
@@ -330,6 +376,7 @@ flowchart LR
 Family `sys` events: `org:created|updated|archived|deleted`,
 `env:created|updated|archived|deleted`, `service:updated`,
 `app:created|updated|archived`, `binding:created|deleted`,
+`branding:org:updated|env:updated|app:updated`,
 `membership:removed`, `invitation:sent|revoked|accepted`,
 `audit:recorded` - emitted from BOTH the `POST /v1/audit` ingest AND
 every internal `audit_tx` write (same transaction, best-effort), so
@@ -537,7 +584,7 @@ graph LR
 
 ```mermaid
 graph TD
-    U["Pure unit (5)<br/>logic/config key contracts · no TLS-derive steps ·<br/>branding merge"]
+    U["Pure unit (5)<br/>logic/config key contracts · no TLS-derive steps ·<br/>branding merge (org→env→app, light assets)"]
     I["Integration (DB-gated, runtime-skip, 8)<br/>scope negation (9 routes) · resolver token/scope matrix ·<br/>invitation accept/unprovisioned/email-binding ·<br/>set_service outbox event · provisioning groups"]
     E["E2E<br/>org/env lifecycle through the live platform (create → immediately usable)"]
     U --> I --> E

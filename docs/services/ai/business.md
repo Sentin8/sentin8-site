@@ -88,6 +88,7 @@ value it delivers:
 | Identity minting | Sentin8:Auth (AI *requests* per-run agent tokens; it does not issue them itself) |
 | Multi-agent composition | Sentin8:Flow (a workflow step opens a sub-agent turn under the workflow caller's own authority; AI owns the transcript, Flow owns the durable waiting) |
 | Credential custody | Sentin8:Secrets (AI holds a reference and resolves it; it never stores, caches, or logs the material) |
+| In-fleet model execution | Sentin8:Infer (AI owns the policy plane - routing, budgets, moderation, traces - and treats the runtime as a provider; weight enrollment, activation, and generation belong to the runtime) |
 
 ## 3. Business Capabilities
 
@@ -263,6 +264,7 @@ model-migration sweep (`POST /v1/internal/schedules/run`).
 | Sentin8:Storage | Document chunk text, trace archives, retained conversation history |
 | Sentin8:Stat | Token/cost/latency/cache metrics (fire-and-forget) |
 | Sentin8:Secrets | Provider credential resolution at call time |
+| Sentin8:Infer | The platform's own model runtime: it answers chat and embedding calls over the OpenAI-compatible wire from operator-enrolled weights, so AI features can be served entirely inside the deployment |
 | Valkey | Idempotency keys, exact-match response cache, tool rate-limit buckets |
 
 ## 9. Acceptance Criteria (what "done" looks like for the business)

@@ -1,0 +1,63 @@
+---
+id: infer-activate-model
+title: "`POST /v1/admin/models/{name}/activate`"
+description: "Infer.activate model."
+sidebar_label: "`POST /v1/admin/models/{name}/activate`"
+hide_title: true
+hide_table_of_contents: true
+api: eJzVkkFu2zAQRa9CzCoBaMl2uijYVYAWhRdtgtpZ2UYzFscWEWqokLRSQ9B5eo+erKCkFq5ToOuuBIz+jP5/+i1EPARQazC8Jw9bCa4mj9E4XmhQwzjDIpoGI32tnCYLEjyF2nGgAKqF+XSaHppC4U2dVkHB7biixZXzAq0n1CfRH6Jr6CS8md683rq3GPfOVxPUlWHh6floPOleP5+/1j/wE7sXFoOvrpMX7xd/2B9k2YY3HEsS49g4FuEF6w1fvf+wXHz8nFVa/Ph+c62E9mg4CMOTvTWHMooD8UgnyH4piHSpdoYj+XcbRrFHY0kL61CLJ6JRURy9J46DAxHIN4YPGUioKJYuka5diCChxliCgryZ5T2DvN8IectYUZf/igIy/RqXiEQTLYGCJXE0/Fb1meGSxCrZHOmOLvyRo6lIDfmIoihKPM8okLWgakdaGz6EZNeagjhQ+m4yBAo+LVbi7ou4rbEoaTLPpsmaTl72hvxfBZ2EhnwYjM2y6TBKACrks9OP93fLlfgXisfLrC0UjiNx/C8KEE91yhrpW8xri4YTi6O3KcdQhjU0M5DQM0iN6SmABNVjkvC7E1sJZWqRWkPb7jDQg7ddl8bPR/InUOuthAa9wV1qzHrbnfUvsYau+wnWrWhn
+sidebar_class_name: "post api-method"
+info_path: docs/api/infer/sentin-8-infer
+custom_edit_url: null
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"`POST /v1/admin/models/{name}/activate`"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/v1/admin/models/{name}/activate"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Infer.activate model.
+
+the activation swap
+(DESIGN.md §3): drains in-flight generations, swaps the pointer;
+a failed load keeps the current model serving.
+
+<ParamsDetails>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./infer-activate-model.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./infer-activate-model.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

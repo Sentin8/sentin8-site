@@ -1,0 +1,1 @@
+{"responses":{"200":{"description":"Activated (or already active)"},"403":{"description":"Platform-admin required"},"422":{"description":"Unknown model"}}}

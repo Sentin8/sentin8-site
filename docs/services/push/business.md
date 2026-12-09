@@ -52,6 +52,8 @@ The commercial drivers:
 | Delivery visibility | An administrator can inspect recent deliveries and their outcomes for their own environment | Tenant administrators |
 | Device revocation | A user revokes a device registration, and delivery to it stops | Mobile clients, administrators |
 | Fleet identity | The service reports its own version and build on every health check, so the operator sees exactly which binary is running and can drain it before a downgrade-free upgrade | Platform operators |
+| Operator console | The service publishes its own admin pages - overview, registered devices, delivery ledger, settings - into the platform console, so a tenant administrator inspects and acts on the delivery estate without a second tool or a support ticket | Tenant administrators |
+| Operator-side revocation | An administrator removes a device from the delivery estate directly from its row in the console, with the same effect as the user's own revocation | Tenant administrators |
 
 ### What the service does NOT own
 

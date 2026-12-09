@@ -146,7 +146,7 @@ sequenceDiagram
     alt instance not found
         H-->>W: 404
     else found
-        H->>SYS: fetch merged branding (org base → env override)
+        H->>SYS: fetch merged branding (org base → env → app override)
         H-->>W: 200 {auth_domain, bff_domain, feature_flags,<br/>oauth_client_id, allow_signup, branding}
     end
 ```

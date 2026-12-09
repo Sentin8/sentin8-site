@@ -55,7 +55,7 @@ The business value it delivers:
 | Identity/roles/groups | Sentin8:Auth (App calls Auth's provisioning verbs - never its tables) |
 | OAuth client registry | Sentin8:Auth (DCR registration; `oauth_client_id` stored on the instance) |
 | Hostname→instance resolution | Sentin8:Sys resolver + Sentin8:TLS (they read `sys.app_instances`) |
-| Branding truth | `sys.branding` (App serves a merged read: org base → env override) |
+| Branding truth | `sys.branding` (App serves a merged read: org base → env override → app override, app keyed on the instance's OAuth client) |
 | Analytics properties | Sentin8:Stat (App creates properties via Stat's API) |
 | Workflow execution | Sentin8:Flow |
 | Env-var secrets | Sentin8:Secrets (App stores references only) |

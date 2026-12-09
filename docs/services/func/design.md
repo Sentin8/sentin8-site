@@ -81,8 +81,9 @@ The two inference paths available to a module are deliberately distinct:
 |---|---|
 | `runtime.rs` | Wasmtime engine: fresh `Store` per invocation, fuel accounting, `ResourceLimiter` (memory), epoch deadline + ticker, LRU module cache, host builtins (`malloc`, `free`, `log`, `util_now`, `util_date_add`, `util_round`, `ai_infer`), per-import proxy-back targets, `substitute_args` templating. |
 | `handlers.rs` | Upload (Storage `put_if_absent` before row), list/get/delete/activate/validate/execute, feature gate, event emission, health. |
-| `store.rs` | Module metadata CRUD - every op = explicit tx + `set_rls` on the same connection; duplicate checks + unique indexes. |
-| `admin_ui.rs` | SDUI overview/versions pages + data endpoints (`target_env_id` required). |
+| `store.rs` | Module metadata CRUD - every op = explicit tx + `set_rls` on the same connection (full caller context: env, subject, token type, scopes, admin flags); every by-id query carries `AND env_id = $n` as defense-in-depth; duplicate checks + unique indexes. |
+| `tenancy.rs` | `TargetEnvQuery` + `parse_target_env` + `resolve_env`: the ONE tenancy contract for every route (own env when `target_env_id` is absent; authorized crossing - admin scope or an enrolled func-granted m2m workload - else 403; non-existent env 404). |
+| `admin_ui.rs` | SDUI overview/versions pages + data endpoints (`target_env_id` required); re-exports `TargetEnvQuery` from `tenancy`. |
 | `server.rs` / `config.rs` / `registration.rs` | State (runtime + Storage M2M client + cache warm-up), routes, self-description. |
 
 ```mermaid
@@ -283,16 +284,17 @@ stateDiagram-v2
 | Endpoint | Method | Gate | Notes |
 |---|---|---|---|
 | `/v1/health` | GET | none | status/version/build/runtime/cache_size. |
-| `/v1/modules` | POST / GET | Shield `func:write` / verify only | upload (Storage `put_if_absent` → row) vs list. |
+| `/v1/modules` | POST / GET | Shield `func:write` / verify only | upload (Storage `put_if_absent` → row) vs list. Both accept `?target_env_id` (see §5 - addressing is not authorization). |
 | `/v1/modules/{id}` | GET | verify only | metadata. |
 | `/v1/modules/{id}/wasm` | GET | Shield `func:write` | raw binary (write-holders only). |
 | `/v1/modules/{id}` | DELETE (+`/delete` alias) | Shield `func:write` | draft/deprecated only; row + cache + object cleanup. |
 | `/v1/modules/{id}/validate` | POST | verify only | compile + import/hook checks (no status change). |
 | `/v1/modules/{id}/activate` | POST | Shield `func:write` | draft → active; supersedes. |
 | `/v1/modules/{id}/execute` | POST | Shield `func:execute` | fresh Store per invocation. |
+| `/v1/modules/product/{product_id}/execute` | POST | Shield `func:execute` | resolves the product's ACTIVE version in the resolved env. |
 | `/v1/admin/ui/{page}`, `/v1/admin/{resource}` | GET | `has_any_scope(func:write|func:execute|sys:admin|sys:org:admin|sys:env:admin)` | `target_env_id` required. |
 | Shield admin API | mixed | policy-admin surface | shared bridge. |
-| `/openapi.json` | GET | shell | 8 paths. |
+| `/openapi.json` | GET | shell | 20 paths. |
 
 No inference endpoint exists here: `ai_infer` is an **outbound** host call a
 module makes during `/v1/modules/{id}/execute`, authenticated with Func's
@@ -396,9 +398,19 @@ hash}`), `:deleted` (`{module_id}`), `:activated` (`{module_id}`).
   enforced scope-mirror (write / execute / admin-read); the feature gate
   (`wasm_gate_open` on `sys.services`) can disable execution
   env-independent of Shield.
-- **Tenant resolution + RLS**: transaction-local context on the same
-  connection as every `modules` query; explicit `WHERE env_id = $1`
-  defense-in-depth; cross-env via `target_env_id` (malformed → 400).
+- **Tenant resolution + RLS**: `?target_env_id` on EVERY route (the by-id
+  routes included, not just `list`/`upload`) selects the env; absent means
+  the caller's own env. **Addressing is not authorization**: a cross-env
+  `target_env_id` is honoured only for a platform/org/env admin or an
+  enrolled `m2m` workload holding a `sentin8:func:*` grant, otherwise 403;
+  and the env must exist in `sys.environments` (checked under the SYSTEM
+  context, since the environments policy requires a tenant context), else
+  404. A malformed id is a 400. Every module query then runs with
+  transaction-local context on the same connection and carries an explicit
+  `WHERE env_id = $n` as defense-in-depth (`sentin8_context_initialized()`
+  + `env_id = sentin8_current_env_id()` in the policies). The policy is not
+  the authorization - the handler already decided - it catches a missing
+  context and a mistargeted query.
 - **Sandbox caps**: fuel (default 100M instructions, `fuel_used`
   returned), memory limiter (16 MiB default; table growth always
   allowed), epoch deadline + wall-clock timeout (default 5s), 1 MiB

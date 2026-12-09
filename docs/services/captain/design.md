@@ -99,7 +99,7 @@ for the previous tier's `Active` (bounded by
 | 10 | auth | identity plane - the only issuer; domain-truth boot verifies through it |
 | 15 | **sys** | **domain-truth BEFORE the ingress**: the proxy resolves tenant hostnames via Sys's owner API (`GET /v1/resolve/hostname`, M2M `sentin8-proxy-tls`), and the embedded `sentin8-tls` resolver inside EVERY service dials Sys through the proxy on cache miss - a tenant resolve against a not-yet-started sys leaves every tenant SNI unresolvable in the boot window. Sys's own boot is fail-open (MemBus warm-up spawned, DCR loaded from the credential store, SSE consumer retries), so starting it while proxy/bus are still down is safe. One-way edge: sys never calls back into proxy at boot. |
 | 20 | proxy, bus | ingress transport (tenant-resolve misses now hit a LIVE sys) + durable change-signals - everything downstream boots through a fully armed ingress |
-| 30 | storage, db, post, cron, stat, func, flow, ai, secrets | middleware |
+| 30 | storage, db, post, cron, stat, func, flow, ai, infer, secrets | middleware |
 | 40 | app | business |
 | 50 | bff, web | gateway + web apps |
 
@@ -157,7 +157,7 @@ nothing may resolve a binary by probing directories. The resolution
 steps that remain in the CLI are the entry's OWN repo dir
 (`RegistryService::source_dir` - registration data) and a DECLARED
 path in the fragment (the packaged-install shape: `/usr/bin/{binary}`).
-The platform's own 21 services register through the same surface as
+The platform's own services register through the same surface as
 every vertical - the built-in `default_catalog` keeps per-service
 POLICY (tier, ports, probe shape, `upgrade_stop_first`) but carries no
 location: `binary`/`binary_path` stop being captain's business.

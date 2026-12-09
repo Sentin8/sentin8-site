@@ -16,8 +16,8 @@ added by independent teams without platform changes.
 
 - **The platform services** - identity, certificates, ingress, events,
   data, storage, messaging, secrets, signature ceremonies, metrics,
-  execution (WASM + workflows + scheduling), AI, control plane, app
-  store, BFF, web hosting.
+  execution (WASM + workflows + scheduling), AI (capabilities and the
+  in-fleet model runtime), control plane, app store, BFF, web hosting.
 - **Starters** - `sentin8-cli` (bootstrap, enrollment) and
   `Sentin8:Captain` (process supervision, rolling upgrades).
 - **SDKs** - the workspace facade (`sentin8::*`, pinned git
@@ -38,6 +38,8 @@ graph TD
     SVC -->|RLS-scoped queries| PG[(PostgreSQL 18 - cert identity, FORCE RLS)]
     SVC -->|secret references| SECRETS[Sentin8:Secrets]
     SVC -->|signature ceremonies| SIGN[Sentin8:Sign]
+    SVC -->|AI turns| AI[Sentin8:AI - policy plane]
+    AI -->|in-fleet inference| INFER[Sentin8:Infer - model runtime]
 ```
 
 Every request runs the **8-step authorization pipeline** (extract

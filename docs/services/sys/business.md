@@ -47,7 +47,7 @@ canonical audit trail. The business value it delivers:
 | App-environment bindings | App↔env bindings with slug uniqueness |
 | Service enablement | Per-env service enablement (`GET/PUT /v1/env/{id}/services`) - emits `sentin8:sys:service:updated` so verticals react event-driven |
 | Memberships & invitations | List/remove memberships; invitations (create/list/revoke/accept) with one-time tokens, expiry, email-bound acceptance |
-| Branding | Org-level base + env-level override; merged view (non-empty wins) - logo, colors, fonts, sign-in text, and the footer's privacy/terms links |
+| Branding | Org-level base, env-level override and app-level override, each merged per field (non-empty wins) - logo (dark + light theme), colors, fonts, sign-in text, and the footer's privacy/terms links |
 | Hostname resolver | `GET /v1/resolve/hostname` + auth-domain, scopes, auth-mode endpoints (BFF, Auth, Proxy, TLS all consume these) |
 | Bootstrap | `GET /v1/bootstrap` - the dash's first-screen data (orgs the caller can reach, via auth's live group listing) |
 | Audit trail | `POST /v1/audit` (M2M ingest, service stamped from the verified client_id) + `GET /v1/audit` (admin query with keyset pagination); canonical rows + local retry journal |
@@ -94,7 +94,7 @@ canonical audit trail. The business value it delivers:
 | Capability | Business rule |
 |---|---|
 | Hostname resolver | Read-only, `sys:instances:read`-gated - tenant resolution data cannot be mutated through it |
-| Branding merge | Env override → org base, non-empty wins; `merged` is read-only |
+| Branding merge | App override → env override → org base, non-empty wins; `merged` is read-only and can include a specific application |
 | Service enablement | Per-env toggles + config; every change emits `sentin8:sys:service:updated` - vertical services react event-driven (env-init pattern), the platform never special-cases them |
 | MemBus invalidation | Post-commit `domain:changed` (org/env/app/branding scopes) so proxy/TLS resolvers refresh surgically; a Valkey outage degrades to their 30s safety poll - never fails the mutation |
 
@@ -138,7 +138,7 @@ best-effort, scope-tagged).
 4. **Audit row env = caller env**; ingest stamps `service` from the verified M2M client_id only.
 5. **Org/env lifecycle is synchronous** - provisioning completes before the response; a failure rolls the record back. No background steps, no settle windows on the caller's side.
 6. **Invitation acceptance is email-bound** and never fabricates groups (missing access model → 409).
-8. **Branding merge is layer-priority** (env override → org base, non-empty wins).
+8. **Branding merge is layer-priority** (app override → env override → org base, non-empty wins).
 9. **Resolver endpoints are read-only** and scoped to `sys:instances:read`.
 10. **Org access checks never join auth tables** - platform admins (scope `sys:sys:admin`), delegated tokens with matching env, or auth's live group listing (org-embedded group names).
 11. **No migration paths** - schema changes land as fresh CREATE statements (greenfield).
@@ -183,7 +183,7 @@ best-effort, scope-tagged).
 2. Invitations work end-to-end: create → email → accept (email-bound) → org-admin role assigned via the real provisioning flow; expired/revoked/mismatched invitations reject cleanly.
 3. Membership listing/removal works org-scoped with proper gates.
 4. Service enablement per env emits `service:updated` - a vertical service reacts and self-initializes without platform code changes.
-5. The hostname resolver answers for BFF/Proxy/TLS with correct tenant data; branding merges env-over-org (non-empty wins).
+5. The hostname resolver answers for BFF/Proxy/TLS with correct tenant data; branding merges app-over-env-over-org (non-empty wins).
 6. The audit ingest accepts M2M events only, stamps `service` from the verified client, and never loses an event (canonical row + journal in one tx); the admin query filters and paginates.
 7. Policy sets/relations/attributes are manageable via the admin surface with write-time validation and hot-reload.
 8. `GET /v1/bootstrap` returns the caller's reachable orgs computed from live groups.

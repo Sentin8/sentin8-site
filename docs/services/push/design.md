@@ -430,6 +430,9 @@ stateDiagram-v2
 | `GET /subscribe` | client | bearer token; owner-match | SSE stream plus backlog replay |
 | `POST /v1/deliver` | Post only | M2M `sentin8:push:deliver:write` or `sentin8:sys:admin` | the only cross-service edge |
 | `GET /v1/admin/deliveries?limit=` | admin | Shield admin scope | recent deliveries for the tenant |
+| `GET /v1/admin/ui/{page}` | admin | Shield `sentin8:push:admin` -> `sentin8:push:read` | SDUI page definitions (`overview`, `devices`, `deliveries`, `settings`) rendered by Sentin8:Dash |
+| `GET /v1/admin/{resource}` | admin | Shield `sentin8:push:admin` -> `sentin8:push:read` | SDUI table rows (`devices`, `deliveries`) read under an explicit tenant transaction |
+| `POST /v1/admin/devices` | admin | Shield `sentin8:push:admin` -> `sentin8:push:write` | revoke alias - the SDUI renderer only emits POST (architecture-principles §4.15) |
 
 ```mermaid
 sequenceDiagram
@@ -452,6 +455,62 @@ sequenceDiagram
         Note over C: replayed when the stream opens
     end
 ```
+
+### 4.4a Operator surface - SDUI
+
+Sentin8:Dash is a pure rendering host: it knows nothing about push. The service
+describes its own admin pages, and Dash paints them. The definitions live in
+`src/admin_ui.rs`, the sidebar entries are published by `admin_ui` in the
+service registration (`--print-registration`) so `vertical enroll` writes them -
+the platform never hardcodes a vertical's pages (architecture-principles §4.15).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant D as sentin8:dash
+    participant B as sentin8:bff
+    participant P as sentin8:push
+
+    D->>B: GET /proxy/push/v1/admin/ui/devices?target_env_id=...
+    B->>P: GET /v1/admin/ui/devices (delegated token, env header)
+    P->>P: verify token, require_any_scope(READ_SCOPES), resolve env
+    P-->>B: AdminPage definition (table + row actions)
+    B-->>D: page definition
+    D->>B: GET /proxy/push/v1/admin/devices
+    B->>P: GET /v1/admin/devices
+    P->>P: begin_tenant_tx(env_id) - RLS context is transaction-local
+    P-->>B: rows for the table
+    B-->>D: rows
+    D->>B: POST /proxy/push/v1/admin/devices (row action "Revoke")
+    B->>P: POST /v1/admin/devices
+    P->>P: verify token, require_any_scope(WRITE_SCOPES), tenant tx
+    P-->>D: 200
+```
+
+Rules that hold for every page:
+
+1. **Read and write scopes are separate lists.** `READ_SCOPES` admits any push
+   read/admin scope plus the platform admin scopes; `WRITE_SCOPES` admits the
+   mutation scopes only. A read-only operator sees the data and the row actions
+   are refused by the service, not merely hidden by the renderer.
+2. **Tenant context is transaction-local.** Every data query runs on an explicit
+   `begin_tenant_tx(env_id)` transaction - `set_config(..., true)` evaporates
+   outside one, and RLS would then deny every row.
+3. **The env is resolved and validated, never trusted.** `target_env_id` (BFF
+   proxy) or `x-sentin8-env-id` (TLS) selects the env; when it differs from the
+   token's env, the caller must hold a platform/org/env admin scope or the
+   request is refused.
+4. **POST aliases exist for every mutation the renderer offers.** The SDUI
+   renderer only emits POST, so revoke is `POST /v1/admin/devices` with the
+   device `id`, while the client-facing `DELETE /v1/devices/{id}` stays as it is.
+
+| Page | What it shows | Row actions |
+|---|---|---|
+| `overview` | fan-out posture: stream, backlog replay, provider seam | none |
+| `devices` | the registered fleet for the tenant: device id, platform, app version, last seen | Revoke |
+| `deliveries` | the delivery ledger: device, provider, attempt, outcome, last error | none |
+| `settings` | provider configuration and the credential `secret_ref` (env-sourced) | none |
+
 
 ## 5. Cross-Cutting Concerns
 

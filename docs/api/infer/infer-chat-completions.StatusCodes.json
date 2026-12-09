@@ -1,0 +1,1 @@
+{"responses":{"200":{"description":"The completion (buffered) or SSE stream"},"400":{"description":"Malformed request"},"401":{"description":"Unverified caller"},"403":{"description":"Denied by policy"},"422":{"description":"No active chat model"},"429":{"description":"All generation slots busy"}}}

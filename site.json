@@ -219,6 +219,20 @@
       ]
     },
     {
+      "slug": "infer",
+      "kind": "service",
+      "name": "Sentin8:Infer",
+      "repo": "sentin8-infer",
+      "org": "Sentin8",
+      "summary": "The platform model runtime: chat completions and embeddings served in-process from operator-enrolled model weights, entirely inside the deployment - no external AI provider, no model data leaving the fleet, exact token accounting, and a device layer that runs on whatever hardware the host has.",
+      "scopes": [
+        "sentin8:infer:chat:write",
+        "sentin8:infer:embeddings:write",
+        "sentin8:infer:model:read",
+        "sentin8:infer:model:write"
+      ]
+    },
+    {
       "slug": "sys",
       "kind": "service",
       "name": "Sentin8:Sys",

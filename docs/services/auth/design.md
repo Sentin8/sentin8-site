@@ -520,6 +520,46 @@ selected_account_ids}`) - the authorization server is the seed of
 open-banking grant truth; revocation emits
 `sentin8:auth:grant:revoked`.
 
+### 4.1 Branding resolution (tenant → env → app)
+
+`GET /v1/branding` is the hosted UI's single branding call. It resolves
+the tenant from the TLS headers, then merges three scopes per field with
+non-empty-wins precedence:
+
+```mermaid
+sequenceDiagram
+    participant UI as Hosted UI (Flutter Web)
+    participant A as Sentin8:Auth
+    participant DB as sys.branding (SELECT grant)
+    UI->>A: GET /v1/branding?client_id=<authorize client_id>
+    A->>A: resolve_tenant_from_headers → (org_id, env_id)
+    A->>DB: org row (env_id IS NULL, app_id IS NULL)
+    A->>DB: env row (env_id = target)
+    A->>DB: app row (env_id = target, app_id = client_id, validated)
+    A->>DB: sys.organizations.display_name
+    A-->>UI: BrandingResponse (org → env → app merged)
+    Note over A,DB: read-only edge: auth holds a declared SELECT grant,<br/>never writes sys.branding (Dash owns every scope's editor)
+```
+
+- **Authorization**: the sign-in surface is pre-session, so the read runs
+  on auth's own `sentin8_auth_service` role under the resolved tenant
+  context - the same posture as every other tenant-scoped auth query.
+  Reading `sys.branding` is declared in auth's self-registration
+  (`cross_schema_grants: sys.branding SELECT`), never a blanket schema
+  grant (architecture-principles §6.6).
+- **App scope validation**: the `client_id` query parameter is only
+  honored when the client exists in the calling tenant (`auth.oauth_clients`
+  row with `env_id` = the resolved env). An unknown or foreign client
+  silently degrades to the env-merged result - a client id is not an
+  authorization token and must never widen a tenant read.
+- **Writes are not auth's**: every branding scope is edited in
+  Sentin8:Dash through the sys API (`sys:org:admin` / `sys:env:admin`).
+  Auth has no write path to `sys.branding` and no auth→sys call on the
+  request path.
+- **Consumers**: the hosted UI applies the merged row (theme, colors, font,
+  logos, copy, legal links, custom CSS); Sentin8:App's runtime context
+  carries the same merge for app shells.
+
 ## 5. Cross-Cutting Concerns
 
 ```mermaid
@@ -3838,7 +3878,7 @@ link resolves in §12.
 | Grants | `/oauth/grants`, `/oauth/grants/{id}` (GET/PATCH/DELETE) | FAPI 2.0 Grant Management |
 | DCR | `/oauth/register`, `/oauth/register/{client_id}` (GET/PUT/DELETE) | RFC 7591, RFC 7592 |
 | OID4VCI | `/oauth/credential`, `/oauth/deferred_credential`, `/oauth/nonce` (GET+POST), `/oauth/notifications`, `/oauth/credentials`, `/oauth/credentials/issue`, `/oauth/credentials/status/{id}`, `/oauth/credentials/revoke/{id}` | OID4VCI §7-§13, Status List, SD-JWT VC §5 |
-| Identity | `/v1/sign-in\|up\|out`, `/v1/session`, `/v1/branding`, `/v1/password/reset(+confirm)`, `/v1/email/verify(+confirm)`, `/v1/mfa/*`, `/v1/passkey/*`, `/v1/me/app-passwords` | RFC 6238, RFC 4648, WebAuthn |
+| Identity | `/v1/sign-in\|up\|out`, `/v1/session`, `/v1/branding[?client_id=]`, `/v1/password/reset(+confirm)`, `/v1/email/verify(+confirm)`, `/v1/mfa/*`, `/v1/passkey/*`, `/v1/me/app-passwords` | RFC 6238, RFC 4648, WebAuthn |
 | SSO federation | `/v1/sso/{id}/authorize\|callback`, `/v1/saml/metadata\|acs/{id}` | OIDC Core (federation), SAML 2.0 |
 | SCIM | `/scim/v2/Users[/{id}]`, `/scim/v2/Bulk`, `/scim/v2/Groups`, `/scim/v2/ServiceProviderConfig`, `/scim/v2/ResourceTypes` | RFC 7643 + RFC 7644 (Bulk §3.7) |
 | Admin / Shield / security | `/v1/admin/*` (+SDUI UI), `/v1/admin/policy-sets[...]`, `/v1/admin/{relations,attributes}`, `/v1/security-profile`, `/v1/admin/security[...]` | Shield policy plane; SDUI (platform §4.15) |

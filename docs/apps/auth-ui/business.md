@@ -42,7 +42,10 @@ custom_edit_url: https://github.com/Sentin8/sentin8-auth-ui/edit/main/BUSINESS.m
 | Device approval | Human approval/denial page for CLI device-code sign-in: the user opens the verification URL on a second device, either types the code shown by the CLI or follows the code-carrying link, signs in (including MFA when required), and then explicitly approves or denies. |
 | Assisted login (CIBA) | Human confirmation step for operator/teller-initiated logins, including sign-in when required. |
 | Wallet sign-in | Sign-in via EUDI digital identity wallet with trusted-issuer transparency and password fallback. |
-| Tenant branding | Per-tenant logo, colors, fonts, sign-in text and theme mode applied at runtime. |
+| Tenant branding | Per-tenant logo, colors, fonts, sign-in text and theme mode applied at runtime - including a distinct light-theme logo so a dark wordmark never lands on a light card. |
+| Application branding | A single application (OAuth client) can carry its own palette, font, logos and sign-in tagline that override its environment and organization, so a multi-application tenant presents each app with its own identity. |
+| Branded every page | The tenant's theme, font and logo apply to every page of the hosted experience - sign-in, sign-up, MFA, password reset, email verification, account recovery, device approval, assisted login and wallet - not only the sign-in screen. |
+| Tenant styling extension | A tenant can supply a host-document style sheet (fonts, scrollbars, focus rings) that is applied to the whole hosted page, governed by the same security policy as the rest of the page. |
 | Requesting-client identity | When a sign-in happens for an OAuth client, the sign-in page shows that client's own logo, name, and its policy/terms links (the client's registered display metadata) - so the user always sees which application they are signing in to. |
 | Accessible experience | Screen-reader/A11y semantics enabled for assistive technology and automated testing. |
 
@@ -54,7 +57,7 @@ custom_edit_url: https://github.com/Sentin8/sentin8-auth-ui/edit/main/BUSINESS.m
 | Authorization codes, PKCE, consent storage | Sentin8:Auth |
 | Session durability | Sentin8:Auth (session cookie) |
 | Reset/verification email sending | Sentin8:Auth |
-| Branding storage and resolution hierarchy | Sentin8:Auth |
+| Branding storage and resolution hierarchy | Sentin8:Sys (storage, org → env → app merge) and Sentin8:Auth (single read for the hosted UI) |
 | Token issuance to clients (codes/tokens) | Sentin8:Auth |
 
 ## 3. Business Capabilities
@@ -76,6 +79,9 @@ custom_edit_url: https://github.com/Sentin8/sentin8-auth-ui/edit/main/BUSINESS.m
 | Assisted login | Binding transparency | The user sees the binding message and short code the operator gave them before confirming. |
 | Wallet | Issuer transparency | The number of trusted issuers is disclosed before the wallet interaction starts. |
 | Branding | Tenant identity | Logo, colors and sign-in text reflect the visiting tenant, with platform fallbacks when unset. |
+| Branding | Application identity | When the flow names an application, that application's palette, font, logos and tagline override the tenant's - most specific wins, per field. |
+| Branding | Light-theme assets | A tenant can provide separate light-theme logos; on a light theme those are used, falling back to the default logo when unset. |
+| Branding | Consistent theme | Every page (including MFA, reset, verification, recovery, device and wallet) honours the tenant's light/dark choice and font, so a branded tenant never sees an unbranded secondary screen. |
 | Branding | Legal links | The footer always shows Privacy Policy and Terms of Service links; a tenant that sets custom URLs routes users to its own legal pages. |
 | Sign-in | Two-step shape | Email first, credential second. The credential step adapts to the account (password, passkey, MFA expectation); the email chip on step 2 lets the user go back without losing the OAuth context. |
 

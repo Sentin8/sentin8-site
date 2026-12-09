@@ -37,7 +37,7 @@ custom_edit_url: https://github.com/Sentin8/sentin8-dash/edit/main/BUSINESS.md
 | Service discovery | Dynamic, runtime-registered service catalog per env/org - the console updates without releases. |
 | Remote admin applications | Every service's admin pages (tables, forms, dashboards, native widgets) rendered generically from SDUI definitions. |
 | App store administration | Browse/create/publish/uninstall app listings and app instances (server-rendered SDUI pages today; rich native pages exist unwired). |
-| Branding management | Org-level and env-level logo/colors/fonts/theme mode plus the footer's Privacy Policy and Terms of Service URLs, with a merged preview. |
+| Branding management | Org-level, env-level and app-level logo (dark + light theme)/colors/fonts/theme mode plus the footer's Privacy Policy and Terms of Service URLs, with a merged preview and a per-application editor. |
 | Membership visibility | View organization members with user enrichment (invite action pending). |
 | Audit visibility | Environment audit timeline drawn from the platform audit record. |
 | Platform health visibility | Readiness across platform services (native page currently unwired). |
@@ -69,7 +69,7 @@ custom_edit_url: https://github.com/Sentin8/sentin8-dash/edit/main/BUSINESS.md
 | Environments | Service enablement | Operators choose which registered services exist in an environment; changes reflect instantly in navigation. |
 | Admin surfaces | Zero-code admin | Admin screen content, forms, and data come from the owning service at runtime - the console cannot and does not hardcode service logic. |
 | Admin surfaces | Deterministic navigation | Service pages appear as tabs and tree entries exactly as registered; deep links to any service page work. |
-| Branding | Layered identity | Environment branding overrides organization branding; merged previews show the final result before commit. |
+| Branding | Layered identity | Application branding overrides environment branding, which overrides organization branding; merged previews show the final result before commit. |
 | Governance | Transparency | Audit entries expose who did what and when within an environment. |
 | Security UX | Least-session | Session data is opaque to the client; scope changes are picked up by an explicit refresh after lifecycle events. |
 | Access UX | Informed denial | When a user lacks membership/permission, the console shows the reason with the correct recovery path rather than a generic error. |

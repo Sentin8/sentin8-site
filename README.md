@@ -52,7 +52,7 @@ graph TD
 
 | Route | Content |
 |---|---|
-| `/` | Hero · service cards (18) · apps · SDKs · starters · security pillars · vertical showcase (8 cards → `{vertical}.dev`) |
+| `/` | Hero · service cards (one per `site.units` entry) · apps · SDKs · starters · security pillars · vertical showcase (8 cards → `{vertical}.dev`) |
 | `/privacy` · `/terms` | Platform legal pages: Privacy Policy and Terms of Service (also the hosted-UI footer defaults) |
 | `/docs/` | Platform overview |
 | `/docs/security/` | The five pillars, fail-closed discipline, 8-step pipeline |
@@ -71,8 +71,10 @@ npm start       # dev server
 npm run build   # production build (fails on broken links)
 ```
 
-Adding a unit: edit `site.json` → add a `docs/services/{slug}.md` page →
-the harvester picks up the repo trio automatically.
+Adding a unit: add its entry to `site.json` (`units`, `apps`, or `sdks`) →
+the harvester pulls the repo's `PRODUCT.md`/`README.md`/`DESIGN.md`/
+`BUSINESS.md`/`SECURITY.md` and, when the repo carries `docs/openapi.json`,
+generates its interactive API reference. Nothing else is hand-written.
 
 ## 6. Deployment
 

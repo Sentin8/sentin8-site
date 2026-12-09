@@ -279,7 +279,7 @@ carry `X-BFF-CSRF`; scoped calls carry `X-BFF-Target-Env-Id` or
 
 | Service | Endpoints used |
 |---|---|
-| sys | `GET /v1/bootstrap` · `GET/POST /v1/o` · `GET/PUT/DELETE /v1/org/{id}` · `GET /v1/e?org_id=` · `POST /v1/e` · `GET /v1/env/{id}` · `DELETE /v1/env/{id}` · `PUT /v1/env/{id}/services` · `GET /v1/org/{id}/memberships` · `GET /v1/slug-available/{slug}` · `GET /v1/verticals/services` · `GET/PUT /v1/org/{id}/branding` · `GET/PUT /v1/env/{id}/branding` · `GET /v1/env/{id}/branding/merged` · `GET /v1/audit` · `GET /v1/readiness` · `GET /v1/health` · `GET /v1/scopes/catalog` |
+| sys | `GET /v1/bootstrap` · `GET/POST /v1/o` · `GET/PUT/DELETE /v1/org/{id}` · `GET /v1/e?org_id=` · `POST /v1/e` · `GET /v1/env/{id}` · `DELETE /v1/env/{id}` · `PUT /v1/env/{id}/services` · `GET /v1/org/{id}/memberships` · `GET /v1/slug-available/{slug}` · `GET /v1/verticals/services` · `GET/PUT /v1/org/{id}/branding` · `GET/PUT /v1/env/{id}/branding` · `GET /v1/env/{id}/branding/merged[?app_id=]` · `GET/PUT/DELETE /v1/env/{id}/applications/{app_id}/branding` · `GET /v1/audit` · `GET /v1/readiness` · `GET /v1/health` · `GET /v1/scopes/catalog` |
 | auth | `GET /v1/admin/users/{userId}` · `GET /v1/admin/audit` (fallback) |
 | app | `GET/POST /v1/app/store/listings` · `PUT /v1/app/store/listings/{id}` · `DELETE /v1/app/store/listings/{id}` · `GET /v1/app/admin/instances?envId=` · `GET /v1/app/admin/instances/{id}` · `DELETE /v1/app/admin/instances/{id}` · `POST /v1/app/setup` |
 | any service (SDUI) | `GET /v1/admin/ui/{page}[?type=]` · `GET/POST /v1/admin/{resource}` (+ absolute `/v1/...`) |
@@ -420,6 +420,14 @@ graph TD
   for BFF proxies is pending.
 - **Unbranded web manifest** leftovers and the branding theme-mode default
   inconsistency between the two env branding editors.
+- **Branding editors**: the active router (`main.dart` `onGenerateRoute`) owns
+  the org/env branding pages (`_BrandingForm`) with the light-theme logo fields;
+  `router.dart`/`env_branding_page.dart` is the retired go_router shell and is
+  not mounted by `main.dart`.
+- **App-scope branding**: the per-app palette/font editor is a Dash page that
+  writes `PUT /v1/env/{env}/applications/{app_id}/branding` (sys) and reads the
+  client list from auth's `/v1/admin/oauth-clients`; the hosted Auth UI then
+  serves the merged result from the same `sys.branding` row.
 - **Invite/user-settings stubs** need their end-to-end product design
   (membership invitation API + user-profile destination).
 

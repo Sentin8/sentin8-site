@@ -268,7 +268,7 @@ state (all in-memory, never persisted):
 |---|---|---|---|
 | Session token id (`_restoredSessionToken`) | `AuthApi` | page session | Arms `x-sentin8-csrf` on cookie-authenticated mutations |
 | Correlation id (`a8u-<epoch>-<rand>`) | `observability.dart` | page session | Request tracing across pages of one session |
-| Branding (`logoUrl, logoIconUrl, primaryColor, accentColor, fontFamily, themeMode, customCss, signInText, organizationName, privacyUrl, termsUrl`) | `BrandingProvider` | page session | Theme + logo + sign-in text + footer legal links |
+| Branding (`logoUrl, logoIconUrl, logoUrlLight, logoIconUrlLight, primaryColor, accentColor, fontFamily, themeMode, customCss, signInText, organizationName, privacyUrl, termsUrl`) | `BrandingProvider` | page session | Theme + logo (light/dark) + sign-in text + footer legal links + injected custom CSS |
 | Identify answer (`continuationToken, methods, mfaRequired, email`) | `SignInPage` state machine | step 2 of one page visit | Credential step routing (password / passkey / MFA expectation); dropped on Back |
 | OAuth context (`client_id, redirect_uri, state, code_challenge, scope, consent_required`) | constructor args + URL params | single page + query-string round-trip | Resume the authorization flow |
 | Client display (`logoUri, clientUri, policyUri, tosUri, clientName`) | `SignInPage` state (fetched in initState) | page session | The REQUESTING client's DCR display metadata (RFC 7591 §2.1: the OP displays the client's `logo_uri`/`policy_uri`/`tos_uri` to the End-User) - rendered as the client identity strip |
@@ -295,7 +295,7 @@ session token id is known; GETs do not):
 | `POST /device/verify` {user_code, action: approve\|deny} | device-code approval/denial | cookie+CSRF or Bearer; active session only (pending_mfa → 401) |
 | `GET /v1/ciba/assisted/{auth_req_id}` / `POST .../complete` | Assisted Login read/confirm | cookie+CSRF |
 | `GET /v1/auth/wallet/metadata` | trusted issuer info for wallet UI | anonymous |
-| `GET /v1/branding` | tenant branding | cookie, credentials include |
+| `GET /v1/branding?client_id=[&origin=]` | tenant + requesting-app merged branding (org → env → app) | cookie, credentials include |
 | `GET /v1/auth/client/display?client_id=` | the REQUESTING client's DCR display fields (RFC 7591 §2.1 - logo/policy/TOS rendering on the sign-in page) | anonymous (pre-session surface) |
 | `POST /v1/sign-in/identify` | step 1: email → continuation token + method hints (identifier-first) | anonymous, bot-gated |
 | `POST /v1/passkey/sign-in/begin` + `/finish` | step 2 passkey factor: assertion ceremony → active session | continuation token; WebAuthn userVerification=required |
@@ -324,13 +324,11 @@ matching Flutter route.
 - **Enumeration protection**: forgot-password always renders success.
 - **Error fidelity**: `AuthApiException` carries status + message; pages map
   401/403/409/422/429 to friendly copy; network failures are generic retries.
-- **Branding resolution**: Auth resolves org-base → env-override; the UI
-  falls back per-field (compiled default → branding value → bundled logo).
-  The footer legal links always render: tenant `privacyUrl`/`termsUrl` →
-  the platform defaults (`https://sentin8.dev/privacy`, `https://sentin8.dev/terms`)
-  when the tenant set none - an auth page never hides its legal surface.
-  Links open in a new tab (`window.open`) so a legal read never aborts the
-  in-progress sign-in/sign-up flow.
+- **Branding resolution**: Auth resolves **org-base → env-override → app-override** (per field, non-empty wins; the app scope keys on the authorize request's `client_id`, see auth `DESIGN.md` §4.1). The UI falls back per-field (compiled default → branding value → bundled logo).
+- **Theme/text propagation rule**: a page NEVER uses a fixed palette style. All text goes through the brightness-aware helpers (`h1For`/`h2For`/`h3For`/`bodyFor`/`bodySecondaryFor`/`captionFor`/`labelFor`) and all muted icons through `iconMutedFor`/`textPrimaryFor`. Those helpers resolve brightness from `Theme.of(context)` and the font from the tenant `fontFamily` (via the `ThemeData.textTheme` that `sentin8ThemeForBranding` builds), so a tenant `theme_mode`, palette, and font reach every page - including MFA, forgot/reset password, email verification, account recovery, device approval, assisted login, and wallet sign-in.
+- **Logo rule**: every page that has a brand header renders `Sentin8Logo`, which resolves `logo_icon_url` → `logo_url` → bundled SVG, and - on a light theme - prefers `logo_icon_url_light`/`logo_url_light` before the dark pair, so a dark wordmark never lands on a light card.
+- **Custom CSS**: the tenant `custom_css` string is injected as a single same-origin `<style id="sentin8-tenant-css">` element (created/updated on branding load; never fetched, never `@import`-ed) so tenant rules apply to the Flutter host document (fonts, scrollbars, focus rings) without a network dependency or CSP break.
+- **Tenant/legal links**: the footer legal links always render: tenant `privacyUrl`/`termsUrl` → the platform defaults (`https://sentin8.dev/privacy`, `https://sentin8.dev/terms`) when the tenant set none - an auth page never hides its legal surface. Links open in a new tab (`window.open`) so a legal read never aborts the in-progress sign-in/sign-up flow.
 - **Client identity (RFC 7591 §2.1 - CONFFIX-1)**: when the authorize
   request carries a `client_id`, the sign-in page fetches the client's
   DCR display metadata and renders the client identity strip - the
@@ -407,7 +405,7 @@ flowchart TD
 ```mermaid
 graph TD
     U["Unit / widget tests (test/widget_test.dart)<br/>form validation, DTO mapping, theme fallbacks"]
-    V["Visual regression (test/visual_regression_test.dart)<br/>theme + branding rendering"]
+    V["Visual regression (test/visual_regression_test.dart)<br/>theme + branding rendering<br/>(dark/light sweep across every page · app scope · logo fallback · CSS injection)"]
     E["E2E browser tests (platform e2e-ts)<br/>via semantics DOM + window.sentin8Test* bridge<br/>drives real UI → real Auth API"]
     U --> V --> E
 ```
@@ -430,8 +428,10 @@ graph TD
   can do more than explain MFA authenticator recovery.
 - Enterprise SSO entry remains a stub; a real SAML/OIDC initiation flow needs
   sign-in page integration.
-- `customCss` tenant field has no rendering pathway yet; applying it safely
-  (sanitization story) is unresolved.
+- `customCss` tenant field is injected as a same-origin `<style>` element
+  (see §5); a tenant-supplied `@import`/`url()` is left to the browser's CSP
+  (the hosted bundle's CSP forbids off-origin fetches), so the field cannot
+  exfiltrate or pull third-party assets.
 - A sign-out affordance would require UX placement + CSRF semantics on the
   hosted UI that no current flow exercises.
 
