@@ -264,7 +264,7 @@ model-migration sweep (`POST /v1/internal/schedules/run`).
 | Sentin8:Storage | Document chunk text, trace archives, retained conversation history |
 | Sentin8:Stat | Token/cost/latency/cache metrics (fire-and-forget) |
 | Sentin8:Secrets | Provider credential resolution at call time |
-| Sentin8:Infer | The platform's own model runtime: it answers chat and embedding calls over the OpenAI-compatible wire from operator-enrolled weights, so AI features can be served entirely inside the deployment |
+| Sentin8:Infer | The platform's own model runtime: it performs AI inference - text generation and embeddings - over the OpenAI-compatible wire from operator-enrolled weights, so AI features can be served entirely inside the deployment |
 | Valkey | Idempotency keys, exact-match response cache, tool rate-limit buckets |
 
 ## 9. Acceptance Criteria (what "done" looks like for the business)

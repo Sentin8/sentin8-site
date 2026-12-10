@@ -13,10 +13,10 @@ custom_edit_url: https://github.com/Sentin8/sentin8-infer/edit/main/BUSINESS.md
 
 ## 1. Business Purpose
 
-- **AI features that never leave the building.** Chat, agent
-  reasoning, and document search run on model weights the operator
-  owns, inside the deployment - prompts, conversation fragments, and
-  retrieval queries touch no outside service.
+- **AI features that never leave the building.** Inference - text
+  generation, agent reasoning, and document search - runs on model
+  weights the operator owns, inside the deployment. Prompts,
+  conversation context, and retrieval queries touch no outside service.
 - **No dependency on an outside AI vendor.** The platform's
   assistants, agents, and retrieval keep working regardless of any
   third-party provider's pricing changes, model retirements, or
@@ -32,9 +32,9 @@ custom_edit_url: https://github.com/Sentin8/sentin8-infer/edit/main/BUSINESS.md
 
 | Area | Capabilities |
 |---|---|
-| Chat generation | Multi-turn chat completions with native tool calling, buffered or streamed token-by-token; deterministic mode (seed) for evaluation and audit |
+| AI inference | Text generation with native tool calling, buffered or streamed token-by-token; deterministic mode (seed) for evaluation and audit |
 | Embeddings | Batch text vectors, order-preserving, for semantic search, knowledge bases, and memory - served from the same operator-owned posture |
-| Model registry | Operator-managed catalog of enrolled models (name, family, quantization, context window, integrity digest, status); at most one active chat model and one active embedding model at a time |
+| Model registry | Operator-managed catalog of enrolled models (name, family, quantization, context window, integrity digest, status); at most one active generation model and one active embedding model at a time |
 | Admin surfaces | Server-driven admin pages for browsing, enrolling, activating, and retiring models; activation swaps without dropping in-flight conversations |
 | Events | Model catalog changes published to the platform event bus so policy and analytics stay current |
 | Health & posture | Live view of the active model pair, device in use, and admission state for operators |
@@ -54,8 +54,8 @@ custom_edit_url: https://github.com/Sentin8/sentin8-infer/edit/main/BUSINESS.md
 
 | Capability | Business rule |
 |---|---|
-| Native chat | A request authorized by the AI policy plane is answered by the active chat model; the response carries exact token accounting the platform charges against tenant budgets |
-| Native tool calling | The active chat model can request declared tools in the platform's normalized tool-call shape; the model never executes anything itself |
+| Native inference | A request authorized by the AI policy plane is answered by the active generation model; the response carries exact token accounting the platform charges against tenant budgets |
+| Native tool calling | The active generation model can request declared tools in the platform's normalized tool-call shape; the model never executes anything itself |
 | Streaming | Tokens stream live to the user surface while being generated; the final frame carries exact usage |
 | Deterministic re-runs | A request with a seed reproduces its output on the same model and settings - the backbone for evaluation scoring and compliance re-checks |
 | Embeddings on demand | Batch vectorization with order guarantee, feeding retrieval and memory planes without leaving the fleet |
@@ -75,7 +75,7 @@ Inbound: none - the runtime is a leaf by design.
 
 ## 5. Business Rules & Invariants
 
-1. Exactly one active chat model and one active embedding model serve
+1. Exactly one active generation model and one active embedding model serve
    the fleet at any time.
 2. A model serves traffic only after its weights fully load and its
    integrity digest verifies.
@@ -94,7 +94,7 @@ Inbound: none - the runtime is a leaf by design.
 |---|---|
 | Platform operator | Enrolls model artifacts, pins the active pair, watches admission and device posture |
 | Tenant product owner | Builds assistants/agents knowing the AI plane can route to the native runtime - no vendor account, no external data flow |
-| Vertical app end user | Chats and searches; experiences streaming answers with no external dependency |
+| Vertical app end user | Uses AI features in the app; sees streamed answers with no external dependency |
 | Compliance officer | Verifies residency and determinism claims against known in-fleet hardware |
 
 ## 7. KPIs / Success Criteria

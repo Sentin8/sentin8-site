@@ -31,7 +31,7 @@ filters, traces/costs, and its dead-letter queue.
   agent tokens), and **model execution itself** (Sentin8:Infer - the
   platform's own runtime; AI routes to it as a provider over the
   OpenAI-compatible wire and keeps budgets, moderation, and traces, while
-  weight enrollment, activation, and generation belong to the runtime).
+  weight enrollment, activation, and AI inference belong to the runtime).
 - **Agent plane boundary**: the model loop (context assembly, provider
   iteration, tool dispatch, guards) is AI's. The work a tool performs
   belongs to the owning service and is reached through the tool gateway
