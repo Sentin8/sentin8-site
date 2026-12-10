@@ -22,7 +22,7 @@ const mapPlanes = [
   },
   {
     title: 'Execution',
-    items: ['Sentin8:Func', 'Sentin8:Flow', 'Sentin8:Cron', 'Sentin8:AI'],
+    items: ['Sentin8:Func', 'Sentin8:Flow', 'Sentin8:Cron', 'Sentin8:AI', 'Sentin8:Infer'],
   },
   {
     title: 'Ingress & apps',
@@ -63,7 +63,7 @@ export default function Home() {
         <StartHere items={[
           {
             title: 'Platform overview',
-            description: 'What Sentin8 is and how the 18 services fit together - the one-page map of the platform.',
+            description: 'What Sentin8 is and how the platform services fit together - the one-page map of the platform.',
             href: '/docs',
             primary: true,
           },
