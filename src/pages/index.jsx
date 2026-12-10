@@ -9,30 +9,35 @@ import site from '../../site.json';
 const isPlatform = true;
 const productPrefix = 'services';
 
-// The whole-platform map, grouped by plane: the hero visual shows EVERY
-// service, never a cherry-picked one (the WEB-12 lesson).
-const mapPlanes = [
-  {
-    title: 'Identity & access',
-    items: ['Sentin8:Auth', 'Sentin8:Acme', 'Sentin8:Sys', 'Sentin8:BFF'],
-  },
-  {
-    title: 'Data & events',
-    items: ['Sentin8:DB', 'Sentin8:Bus', 'Sentin8:Storage', 'Sentin8:Secrets', 'Sentin8:Post', 'Sentin8:Sign'],
-  },
-  {
-    title: 'Execution',
-    items: ['Sentin8:Func', 'Sentin8:Flow', 'Sentin8:Cron', 'Sentin8:AI', 'Sentin8:Infer'],
-  },
-  {
-    title: 'Ingress & apps',
-    items: ['Sentin8:Proxy', 'Sentin8:Web', 'Sentin8:Dash', 'Sentin8:Auth-UI', 'Sentin8:Stat'],
-  },
-  {
-    title: 'Starters & SDKs',
-    items: ['sentin8-cli', 'Sentin8:Captain', 'Rust SDK', 'Flutter SDK'],
-  },
+// The whole-platform map shown in the hero (WEB-12: it shows EVERY unit,
+// never a cherry-picked one). The plane layout lives in site.json under
+// `map`, keyed by unit slug, so a new unit is placed by data and cannot be
+// silently absent from the first thing a visitor sees. Display names come
+// from the inventory, so they cannot drift from the rest of the page.
+const inventory = [
+  ...site.units,
+  ...(site.starters || []),
+  ...(site.apps || []),
+  ...(site.sdks || []),
 ];
+const nameBySlug = new Map(inventory.map((u) => [u.slug, u.name]));
+const mappedSlugs = (site.map?.planes || []).flatMap((p) => p.items || []);
+// The WEB-12 invariant, enforced: every unit must appear in the map. Fail the
+// build loudly rather than shipping a page that quietly omits a service.
+const unmapped = inventory
+  .map((u) => u.slug)
+  .filter((slug) => !mappedSlugs.includes(slug));
+if (unmapped.length) {
+  throw new Error(
+    `site.json "map" does not place these units: ${unmapped.join(', ')}. `
+    + 'Add each to a plane in site.json.map.planes.',
+  );
+}
+const mapPlanes = (site.map?.planes || []).map((p) => ({
+  title: p.title,
+  items: (p.items || []).map((slug) => nameBySlug.get(slug) || slug),
+}));
+
 
 export default function Home() {
   return (

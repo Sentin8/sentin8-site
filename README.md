@@ -76,6 +76,12 @@ the harvester pulls the repo's `PRODUCT.md`/`README.md`/`DESIGN.md`/
 `BUSINESS.md`/`SECURITY.md` and, when the repo carries `docs/openapi.json`,
 generates its interactive API reference. Nothing else is hand-written.
 
+The hero system map is `site.json`'s `map.planes` - each plane lists unit
+**slugs**, and the page resolves display names from the inventory. Every unit
+must be placed there: the landing page throws at build time listing any unit
+the map omits, so a new service cannot go missing from the first thing a
+visitor sees.
+
 ## 6. Deployment
 
 Push to `main` → `ci.yml` calls `Sentin8/sentin8-ci site.yml@ci-v1` →
