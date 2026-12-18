@@ -73,6 +73,7 @@ graph TD
     end
     subgraph BG["Background tasks (tokio::spawn)"]
         SEL["StatEventListener<br/>(SSE stat-pipeline → update_listing_metrics<br/>via POST /v1/m/metric → ACK)"]
+        ODR["OrgDomainRepairListener<br/>(SSE sys → on sentin8:sys:org:updated<br/>re-address default instances → re-publish exposure)"]
         TELE["daily telemetry loop (24h)"]
         REG["one-shot Flow handler-profile register"]
     end
@@ -321,8 +322,8 @@ graph LR
 
 - Pool shared by store reads, install saga, SDUI data; heavy paths (listing
   lists) are single-query + RLS filtered.
-- The stat listener is the only continuously consuming task; reconnect
-  backoff 2s; ACK per message.
+- The stat listener and the org-domain repair listener are the two
+  continuously consuming tasks; reconnect backoff 2s; ACK per message.
 - Runtime context is read-per-request (no cache) - it is the app's
   first-paint call; single indexed hostname lookup.
 
@@ -344,6 +345,15 @@ graph LR
 7. **Install hostnames derived deterministically** - default
    `{app_slug}.{env_slug}.{org_domain}`, BFF always `bff.{hostname}`;
    custom domains verified via TXT token before activation.
+7b. **A default address follows the org's domain.** The address is a
+   function of `org_domain`, never a constant fixed at install. When Sys
+   emits `sentin8:sys:org:updated` carrying the new domain and the org's
+   env ids, App rewrites each `default` instance's stored `hostname` and
+   `sentin8_bff_hostname` and re-publishes its certificate exposure. The
+   repair runs under one of the org's OWN environments as its tenant
+   context (App is NOBYPASSRLS) and is conditional on the row still
+   holding the address that was read, so it never overwrites a concurrent
+   writer. A `custom` address is never rewritten.
 8. `group_gate='strict'` is fixed at install (fail-closed app-group gate;
    platform surfaces use self_service explicitly).
 9. No `unsafe` blocks in the service.

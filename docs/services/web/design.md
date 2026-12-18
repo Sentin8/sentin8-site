@@ -298,6 +298,25 @@ graph LR
    identity.
 9. No `unsafe` code; TLS termination and cert resolution ride the
    platform TLS crate.
+10. **Images are cross-origin, everything else is not.** A static image
+    carries `Access-Control-Allow-Origin: *`; HTML, scripts, and every
+    other asset keep the same-origin default. Brand assets (the
+    organisation's logo and icon) are rendered by MANY surfaces from ONE
+    canonical host, so an image must be readable from another origin -
+    without the header an `<img>` still displays but `Image.network`,
+    `fetch`, and canvas reads fail, which is how the console and teller
+    draw their logo.
+11. **Only a fingerprinted name is immutable.** A file whose name contains
+    a content hash (a run of eight or more hex characters, as in
+    `AssetManifest.9f2c4b7e1a3d.bin`) is served
+    `public, max-age=31536000, immutable`. Every stable name - `index.html`
+    (`no-store`), and `main.dart.js`, `flutter.js`,
+    `flutter_bootstrap.js`, `manifest.json`, `version.json`,
+    `AssetManifest.bin` (`no-cache`) - revalidates through its ETag, so an
+    unchanged file still costs a 304 and no body. Caching a stable name as
+    immutable pinned every visitor to the PREVIOUS deploy for a year: the
+    browser never revalidated, the ETag was never consulted, and a rebuilt
+    app stayed invisible.
 
 ## 9. Testing Strategy
 

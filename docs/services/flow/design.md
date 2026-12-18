@@ -162,6 +162,8 @@ erDiagram
         text error_message
         timestamptz scheduled_at
         jsonb callback_config
+        text caller_sub "workflow caller (DESIGN §4.1)"
+        text caller_credential "secrets:// reference, never a token"
         timestamptz completed_at
     }
     OUTBOX {
@@ -181,12 +183,14 @@ erDiagram
 
 - `flow.workflows` - RLS FORCE
   (`sentin8_context_initialized() AND (sentin8_bypass_rls() OR env_id =
-  sentin8_current_env_id())`); indexes by env/domain/state/correlation;
-  the due index covers `scheduled_at WHERE state='waiting' AND
-  scheduled_at IS NOT NULL` (Cron resumes ≤50 per call). `logic` is
-  stored inline so retry/resume/schedule/callback can re-load the
-  remaining steps without a second source of truth. No `org_id` column
-  (pinned by test).
+  sentin8_current_env_id())`); indexes by env/domain/state/correlation and
+  `(env_id, caller_sub)`; the due index covers `scheduled_at WHERE
+  state='waiting' AND scheduled_at IS NOT NULL` (Cron resumes ≤50 per
+  call). `logic` is stored inline so retry/resume/schedule/callback can
+  re-load the remaining steps without a second source of truth. No
+  `org_id` column (pinned by test). The agent-composition columns
+  (`caller_sub`, `caller_credential` - a `secrets://` reference, never a
+  token) are part of the table definition, not an additive migration.
 - `flow.outbox` - generated DBX table (`sentin8-outbox::
   outbox_table_sql("flow")`) with NOTIFY trigger (`flow_outbox_changed`)
   and FORCE-RLS; the shell-spawned relay (shell boot step 8b) drains it

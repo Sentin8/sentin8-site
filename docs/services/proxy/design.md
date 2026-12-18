@@ -416,6 +416,26 @@ graph LR
 9. `internal_port` is config-only today (no second listener bound);
    internal traffic is detected by source IP on the single listener.
 10. No `unsafe` code; SNI peek is non-destructive (`TcpStream::peek`).
+11. **An installed app instance owns its address ahead of a service
+    label.** Resolution order on the live SNI path is: platform plane
+    (static) → a cached app-instance row → the Sys owner API → the
+    `{label}.{env}.{org_domain}` tenant shape. A hostname the owner API
+    reports with an `app_id` is served by its instance (`sentin8:web`, or
+    `sentin8:bff` for the `bff.` form); only a hostname that carries no
+    instance falls through to label→service deduction. Without this
+    ordering an app whose slug collides with a platform service label
+    (`app`, `auth`, `bff`, `web`, `sys` ...) was routed to THAT SERVICE:
+    `app.demo.<org>` resolved to `sentin8:app` and the app's own page
+    404'd, while the same app under a non-colliding slug worked. The
+    collision is invisible to the local rules - the first label of a tenant
+    hostname is *either* a service label *or* an app slug, and only the
+    owner API can tell them apart - which is why the owner API, not the
+    label table, decides the claim. The resolved row is cached per
+    INSTANCE, keyed by the app's own (SPA) hostname and carrying the
+    `bff.` hostname; neither form is ever cached under the `bff.` key,
+    because the exact-key branch labels every hit `sentin8:web` and this
+    map has no TTL - a `bff.`-keyed entry would route every API call of
+    that app to the SPA permanently.
 
 ## 9. Testing Strategy
 

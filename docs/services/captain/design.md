@@ -269,8 +269,8 @@ opts into a full-fleet boot explicitly (`SENTIN8_SERVICES=all` or an
 enumerated list). Rationale: the unset case is overwhelmingly a
 platform-group `make start` or a plain `sentin8-cli captain start`;
 spawning 100+ vertical services there (verified live 2026-10-17: a
-boot without the pin started bank8/bill8/email8/exchange8/hotel8/
-trade8 - dozens of unwanted processes racing the platform for ports
+boot without the pin started every vertical's services - dozens of
+unwanted processes racing the platform for ports
 and Valkey connections) is the accident, and "all" is the deliberate
 multi-vertical fleet bring-up. The explicit services argument
 (`sentin8-cli captain start <types…>`) is honored on the cold-boot
@@ -404,7 +404,7 @@ row")**:
    sibling over any respawn.
 5. **Boot re-key to the authority port (kills the port-25 trap).** The
    boot sweep's port correction used the process's LOWEST listener -
-   for multi-listener services (email8:gate: SMTP 25 < management 8103)
+   for multi-listener services (example:gate: SMTP 25 < management 8103)
    that re-keyed the healthy row to the SMTP port, the health probe
    then hit `/v1/health` on a protocol port, failed, and the monitor
    killed the healthy process in a loop. The correction rule order:

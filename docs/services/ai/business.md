@@ -24,7 +24,7 @@ value it delivers:
   service centralizes the prompt lifecycle, provider routing, safety
   filtering, cost accounting, and audit behind one Shield-gated API.
 - **Providers change; contracts don't.** Model vendors and their APIs
-  churn (OpenAI, Anthropic, Ollama Cloud/Hosted, vLLM, future providers);
+  churn (OpenAI, Anthropic, Ollama Cloud/Hosted, the in-fleet runtime, future providers);
   the adapter boundary isolates that churn behind two traits while the rest
   of the platform codes against prompt id + inference request/response.
 - **Agents that reason and act, safely.** A conversation keeps its history,
@@ -50,10 +50,12 @@ value it delivers:
 |---|---|
 | Prompt registry | Versioned, immutable prompts (create, list, get, retire); named-latest resolution; platform-origin vs tenant-origin separation |
 | Inference primitives | Completion, chat (buffered), chat streaming (SSE/ndjson), embeddings - routed over a pluggable provider layer |
-| Provider routing | OpenAI, Anthropic, Ollama Cloud/Hosted, vLLM adapters; primary→fallback chains per prompt; per-tenant provider configuration that takes effect immediately |
+| Provider routing | OpenAI, Anthropic, Ollama Cloud/Hosted, and the in-fleet Sentin8:Infer runtime; primary→fallback chains per prompt; per-tenant provider configuration that takes effect immediately |
 | Provider credentials | Stored as a **reference** in the tenant secret store and resolved per use under the service's own identity - no key material in the database, in configuration files, or in logs. A tenant onboards a model by writing one secret and one `ai.providers` row. One platform-wide row is the fallback for every tenant that has not registered its own |
 | Hybrid retrieval | Document ingest (chunk→embed→store), hybrid search (pgvector cosine ∪ keyword index), optional reranker, permission-filtered results |
 | Conversations | Persistent multi-turn conversations with ordered messages, owner-scoped visibility, per-conversation token/cost totals, archival and retention |
+| Responses API | The item-shaped conversational contract (`/v1/responses`): a string or a list of items in, ordered `message`/`function_call` items out, continuation by `previous_response_id` or by conversation, exact token accounting. History is AI's - the runtime receives a complete message list and keeps nothing |
+| Response streaming | The same turn delivered as server-sent lifecycle events (`response.created` through `response.completed`, each with a monotonic sequence number) as the model produces tokens, so a user sees the answer form instead of waiting for it. A streamed turn leaves exactly the state a buffered one does; a mid-stream failure reports `response.failed` and rolls the turn back |
 | Agent runtime | Native tool calling in a bounded loop: model → tool → observation → model, with recorded context plan, enumerable stop reasons, and full transcript |
 | Tool registry | Tenant-authored tools (name, description, JSON Schema input, target, required permission, side-effect class, rate limit, timeout, response cap); discovery filtered by the caller's permissions; the per-minute rate limit is enforced at dispatch |
 | Agents & policies | Named agents composed from a prompt + tool set + policy; per-env policies bounding models, turns, tokens, tool classes, confirmation classes, and retention |

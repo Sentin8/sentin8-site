@@ -258,8 +258,16 @@ Wire contract: the OpenAI chat-completions surface (`messages`,
 `stream`, `stream_options.include_usage`, response
 `choices[].message.tool_calls[]`, `finish_reason`, `usage`) and the
 embeddings surface (`input[]`, response `data[].embedding` in input
-order). The AI plane's `OpenAiAdapter` is the client - zero new
-client code in the AI plane beyond the provider row.
+order). The AI plane's `InferAdapter` is the client - zero new client
+code in the AI plane beyond the provider row.
+
+**This surface is stateless by contract, and stays that way.** A
+multi-turn conversation, a `previous_response_id`, or any other
+stateful chat contract is served by Sentin8:AI (`/v1/responses`, ai
+DESIGN.md §4.14), which resolves history against its own tables and
+hands this runtime a complete, flattened message list per call. The
+runtime holds no tenant rows and never learns that a request is part of
+a conversation.
 
 **Events emitted** (outbox -> Bus, family `infer`):
 `sentin8:infer:model:updated`, `sentin8:infer:model:deleted` - consumed

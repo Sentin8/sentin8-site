@@ -16,7 +16,7 @@ or park for operator action.
 
 ## Use cases
 
-- **Payment orchestration** - Bank8:Payments runs scheme flows
+- **Payment orchestration** - a payments service runs scheme flows
   (instruction → scheme → settlement) as Flow workflows with step
   profiles and compensation.
 - **Statement regeneration** - per-account-period workflows

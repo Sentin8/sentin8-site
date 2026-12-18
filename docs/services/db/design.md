@@ -30,7 +30,7 @@ transaction-local tenant context.
 ```mermaid
 graph TD
     subgraph CALLERS["Callers"]
-        VERTICALS["Vertical services<br/>(bank8 · hotel8 · …)"]
+        VERTICALS["Vertical services<br/>(every domain unit's services)"]
         DASH["dash admin"]
     end
     subgraph DBS["sentin8:db"]

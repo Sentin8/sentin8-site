@@ -10,7 +10,7 @@ custom_edit_url: https://github.com/Sentin8/sentin8-ai/edit/main/DESIGN.md
 ## 1. Scope & Context
 
 Sentin8:AI owns the platform's AI plane: prompt assets (versioned,
-immutable), provider routing (openai / anthropic / ollama / vllm adapters
+immutable), provider routing (openai / anthropic / ollama / infer adapters
 with normalised tool-call support), synchronous inference (buffered +
 streamed), **multi-turn agent conversations with a bounded tool-calling
 loop**, vector + keyword retrieval, async AI jobs (embeddings, summaries,
@@ -47,7 +47,7 @@ graph TD
 
     subgraph AI["sentin8:ai"]
         API["/v1/prompts, /v1/chat(+stream),<br/>/v1/completions, /v1/embeddings,<br/>/v1/retrieval, /v1/conversations,<br/>/v1/conversations/{id}/turns,<br/>/v1/tools, /v1/approvals,<br/>/v1/budgets, /v1/dlq, /v1/evaluations,<br/>/v1/documents/ingest, /v1/filters,<br/>/v1/costs, /v1/traces"]
-        ROUTER["ProviderRouter<br/>openai / anthropic / ollama / vllm<br/>tool-call normalisation"]
+        ROUTER["ProviderRouter<br/>openai / anthropic / ollama / infer<br/>tool-call normalisation"]
         SAFETY["safety.rs<br/>input/output filters + PII deny-list"]
         RUNNER["agent.rs<br/>turn runner (bounded loop)"]
         GATEWAY["tool_gateway.rs<br/>schema · scope · side-effect"]
@@ -250,6 +250,8 @@ erDiagram
     AGENTS ||--o{ CONVERSATIONS : "binds"
     CONVERSATIONS ||--o{ MESSAGES : "has turns"
     CONVERSATIONS ||--o{ RUNS : "one per turn"
+    CONVERSATIONS ||--o{ RESPONSES : "Responses-API turns (§4.14)"
+    RESPONSES ||--o{ RESPONSES : "previous_response_id replay"
     RUNS ||--o{ TOOL_CALLS : "executes"
     RUNS ||--o{ TRACES : "one trace per inference"
     RUNS ||--o{ APPROVALS : "may pause on"
@@ -267,7 +269,7 @@ erDiagram
         jsonb output_schema
     }
     PROVIDERS {
-        string provider "openai|anthropic|ollama|vllm"
+        string provider "openai|anthropic|ollama|infer"
         string credential_ref "secret reference ONLY"
         string status
     }
@@ -305,12 +307,27 @@ erDiagram
         uuid id PK
         uuid env_id
         string owner_sub "holder scope (§4.3c)"
-        uuid agent_id FK
+        uuid agent_id FK "nullable: a Responses conversation has none"
         string title
         string state "active|archived"
         int turn_count
         bigint tokens_total
         numeric cost_total
+        jsonb metadata "Responses conversation object (§4.14)"
+    }
+    RESPONSES {
+        uuid id PK
+        uuid env_id
+        uuid conversation_id FK "nullable"
+        uuid previous_response_id FK "replay chain (§4.14)"
+        string model
+        string status "completed|incomplete|failed"
+        text instructions
+        jsonb input_items "this turn's items"
+        jsonb output "message + function_call items"
+        jsonb usage
+        jsonb metadata
+        bool store
     }
     MESSAGES {
         uuid id PK
@@ -406,6 +423,9 @@ erDiagram
   `ai.tool_calls` and `ai.approvals` inherit the scope through their
   parent conversation - a policy that joins the parent is the only
   permitted shape; there is no org-wide visibility tier on agents.
+  `ai.responses` (§4.14) follows the same shape: a turn with a
+  `conversation_id` is visible through that conversation, and a standalone
+  turn is bounded by `env_id` alone.
 - **`ai.tools` and `ai.agents` are tenant-authorable** (`origin`-less:
   every row is tenant-owned; the platform seeds none). `ai.agent_policies`
   is the per-env bounds document (models, turn caps, tool classes,
@@ -529,7 +549,7 @@ erDiagram
         bigint output_tokens
         numeric amount
         string currency
-        bool settled "pushed to bill8"
+        bool settled "pushed to example"
     }
     EVAL_BASELINES {
         uuid id PK
@@ -547,7 +567,7 @@ erDiagram
 | `ai.mcp_servers` | env-scoped | Credential is a reference; `streamable_http` is the only accepted transport; the URL is scheme-checked at registration, never at dispatch |
 | `ai.mcp_tools` | env-scoped | `exposed_name` is `UNIQUE (env_id, exposed_name)` so two servers cannot both own `search` |
 | `ai.memories` | holder-scoped | `owner_sub` + `sentin8_current_subject_id()`; `region` records where the content originated |
-| `ai.cost_ledger` | env-scoped | Append-only; `settled` flips when `bill8` acknowledges, never on push attempt |
+| `ai.cost_ledger` | env-scoped | Append-only; `settled` flips when `example` acknowledges, never on push attempt |
 | `ai.eval_baselines` | env-scoped | One row per (prompt, version, metric); the gate compares against the previous version's row |
 
 Two capabilities deliberately add **no** table:
@@ -588,6 +608,7 @@ required for data surfaces, no in-handler scope checks):
 | vectors | `POST /v1/embeddings`, `POST /v1/retrieval`, `/v1/documents/ingest`, `GET/PUT /v1/registry` | `ai:embedding:write` / `ai:retrieval:read` | `sentin8:ai:document:ready` |
 | ops | `/v1/budgets/{feature}`, `/v1/dlq[/replay]`, `/v1/evaluations/run`, `/v1/costs`, `/v1/traces` | prompt scopes | `sentin8:ai:{job_type}:job` (replay) |
 | conversations | `POST/GET /v1/conversations`, `GET /v1/conversations/{id}`, `PUT /v1/conversations/{id}`, `GET /v1/conversations/{id}/messages?after_seq=` | `ai:conversation:read` / `ai:conversation:write` | `sentin8:ai:conversation:created`, `:archived` |
+| responses (§4.14) | `POST /v1/responses`, `GET/DELETE /v1/responses/{id}`, `GET/POST /v1/conversations/{id}/items`, `GET/DELETE /v1/conversations/{id}/items/{item_id}` | `ai:responses:read` / `ai:responses:write` / `ai:conversation:read` / `ai:conversation:write` | `sentin8:ai:response:created` |
 | turns | `POST /v1/conversations/{id}/turns`, `GET /v1/runs/{id}`, `POST /v1/runs/{id}/cancel` | `ai:agent:run` | `sentin8:ai:run:completed`, `sentin8:ai:turn:delta` (SSE) |
 | tools | `POST/GET /v1/tools`, `GET /v1/tools/{name}`, `PUT/DELETE /v1/tools/{name}` | `ai:tool:read` / `ai:tool:write` | `sentin8:ai:tool:updated` |
 | agents | `POST/GET /v1/agents`, `PUT/DELETE /v1/agents/{name}`, `POST/GET /v1/agent-policies` | `ai:agent:write` / `ai:agent:read` | `sentin8:ai:agent:updated` |
@@ -716,7 +737,7 @@ The adapters convert each provider's native shape into one `ToolCall`
 
 | Provider | Request | Response |
 |---|---|---|
-| OpenAI / vLLM / Ollama | `tools[]` + `tool_choice` | `choices[].message.tool_calls[]`, `finish_reason` |
+| OpenAI / Infer / Ollama | `tools[]` + `tool_choice` | `choices[].message.tool_calls[]`, `finish_reason` |
 | Anthropic | `tools[]` (added - the body previously had none) + `tool_choice` | `content[]` blocks of `type: "tool_use"` (`id`, `name`, `input`), `stop_reason` |
 | Assistant echo | `role: tool` + `tool_call_id` replayed as the provider expects (`tool` role on OpenAI family, `tool_result` block on Anthropic) | - |
 
@@ -1214,6 +1235,150 @@ duplicates the surface for no capability this platform needs.
   caller, and its tool calls land in `ai.tool_calls` with its identity. This
   is the platform's differentiator expressed on a standard wire protocol.
 
+### 4.14 Responses API (stateful chat contract)
+
+`POST /v1/responses` is the item-shaped conversational contract: `input`
+accepts a string or a list of items, the reply is an ordered `output` array of
+`message` and `function_call` items, and a turn can continue previous work by
+reference instead of by replaying a message list.
+
+**Why it lives here, and not in the runtime.** The surface is *stateful*:
+`previous_response_id` and `conversation` both carry history, and history is
+AI's. Sentin8:Infer is a stateless compute leaf (infer DESIGN.md §1 - no
+tenant rows, "generation is stateless"), so a client that needs context gets
+it from the state AI owns and assembles. The runtime receives a complete,
+flattened message list per call and keeps nothing.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant AI as Sentin8:AI
+    participant DB as ai.conversations / ai.messages / ai.responses
+    participant R as Provider router
+    participant I as Sentin8:Infer (leaf)
+
+    C->>AI: POST /v1/responses {input, conversation | previous_response_id}
+    AI->>AI: verify bearer → Shield sentin8:ai:responses:write
+    AI->>DB: tenant tx (RLS) - resolve replay context
+    DB-->>AI: prior items (conversation transcript or previous-response chain)
+    AI->>AI: project items → chat messages + instructions
+    AI->>R: CompletionRequest (one call)
+    R->>I: POST /v1/chat/completions (mTLS, ai-proxy cert)
+    I-->>R: completion + exact usage
+    R-->>AI: normalized reply
+    AI->>DB: insert ai.responses + append ai.messages (same tx)
+    AI-->>C: response object (output items, output_text, usage)
+```
+
+**Tables.** `ai.responses` holds the Responses envelope: the turn's own
+`input_items`, its `output` items, `usage`, the `previous_response_id` link,
+and the optional `conversation_id`. The transcript itself stays in
+`ai.messages`, which the agent-turn plane already owns, so a conversation
+opened through either surface is the same object - `POST
+/v1/conversations/{id}/turns` and `POST /v1/responses` drive one history.
+`ai.conversations` gained a `metadata` column for the Responses conversation
+object; the agent plane leaves it empty.
+
+| Endpoint | Purpose | Gate |
+|---|---|---|
+| `POST /v1/responses` | create a response (buffered) | `responses:write` |
+| `GET /v1/responses/{id}` | retrieve a stored response | `responses:read` |
+| `DELETE /v1/responses/{id}` | delete a stored response | `responses:write` |
+| `POST /v1/conversations` | open a conversation (agent optional) | `conversation:write` |
+| `GET /v1/conversations/{id}/items` | transcript as items | `conversation:read` |
+| `POST /v1/conversations/{id}/items` | append items | `conversation:write` |
+| `GET /v1/conversations/{id}/items/{item_id}` | one item (`msg_<seq>`) | `conversation:read` |
+| `DELETE /v1/conversations/{id}/items/{item_id}` | delete one item | `conversation:write` |
+
+**Decisions and their reasons.**
+
+- **One provider call, the same router.** Once the item list is flattened the
+  turn is an ordinary inference, so budgets, input/output moderation, tracing,
+  and the provider cache all apply without a second code path. A Responses
+  endpoint that bypassed the router would be a second, unaudited way to spend
+  provider money.
+- **`instructions` replaces rather than accumulates.** When continuing, the
+  previous turn's instructions are not carried forward - that is the documented
+  contract and the only way a caller can swap a system prompt mid-thread.
+- **A forced single function narrows the tool set.** `tool_choice:
+  {"type":"function","name":"x"}` sends only `x` and requires a call. Naming a
+  function that was not declared is a 422 before any spend.
+- **Unsupported inputs fail loudly.** Built-in tools (web search, file search,
+  computer use), image and file content parts, and `json_schema` output format
+  are refused with the reason rather than silently reinterpreted. This surface
+  serves text; a caller that wants vision uses `/v1/chat` with a vision route.
+- **The chain walk is depth-bounded.** `previous_response_id` replay stops at
+  32 turns, so a corrupted or cyclic chain cannot become an unbounded read.
+- **Both planes' ids are accepted.** `/v1/conversations` has always returned a
+  bare UUID, while the Responses object prefixes `conv_`; parsing accepts
+  either, because a conversation is one object whichever surface created it.
+- **Generation runs without a total request timeout.** The provider client
+  keeps only the connect timeout: a CPU-bound completion legitimately takes
+  far longer than an identity probe, and a 10s cap would abort it mid-answer.
+
+**Streaming.** `stream: true` on `POST /v1/responses` serves the same turn as
+SSE. The two branches share `prepare_turn` and `persist_turn`, so a streamed
+turn leaves exactly the state a buffered one does - a stream that took its own
+path to the provider or to the tables would be a second, unaudited way to spend
+money and to write history.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant AI as AI (stream branch)
+    participant R as Provider stream
+    participant DB as ai.responses / ai.messages
+
+    C->>AI: POST /v1/responses {stream: true}
+    AI->>AI: prepare_turn (auth, validate, replay, route, budget)
+    AI->>R: complete_stream (opened BEFORE headers)
+    Note over AI: a provider refusal here is a real HTTP error,<br/>not a 200 carrying an error event
+    AI-->>C: response.created
+    AI-->>C: response.in_progress
+    AI-->>C: response.output_item.added
+    AI-->>C: response.content_part.added
+    loop each token
+        R-->>AI: StreamDelta
+        AI-->>C: response.output_text.delta
+    end
+    R-->>AI: terminal (exact usage)
+    AI-->>C: response.output_text.done
+    AI-->>C: response.content_part.done
+    AI-->>C: response.output_item.done
+    AI->>DB: insert ai.responses + append ai.messages (same tx)
+    AI-->>C: response.completed {id: resp_..., usage}
+    alt provider fails mid-stream
+        AI-->>C: response.failed
+        AI->>DB: rollback
+    end
+```
+
+Every event carries a strictly increasing `sequence_number`, so a client can
+detect a dropped frame. The object is the same shape at every step: an empty
+`output` array with `status: in_progress` on `response.created`, the finished
+items with `status: completed` on `response.completed` - one parser renders
+both.
+
+Three properties are deliberate:
+
+- **The provider stream is opened before the SSE headers go out.** A route that
+  is not configured, or a provider that refuses outright, surfaces as a real
+  HTTP error the client can branch on, rather than a 200 whose body happens to
+  contain an error event.
+- **The terminal delta's text is accumulated, not skipped.** An adapter without
+  real streaming delivers its whole answer on the single terminal frame; read-
+  order matters more than the `done` flag.
+- **Persistence happens after the last event and is failure-tolerant.** The
+  client already has the answer, so a write failure is logged rather than turned
+  into a transport error nobody can act on. The `response.completed` event
+  carries the persisted `resp_` id when the write succeeded.
+
+The runtime speaks the OpenAI SSE surface, so its deltas are forwarded as
+produced rather than synthesized from one buffered answer - a "stream" that
+arrives all at once is not streaming.
+
 ## 5. Cross-Cutting Concerns
 
 - **Auth**: every route `verify_bearer_token` → Shield `require_policy`
@@ -1316,7 +1481,7 @@ duplicates the surface for no capability this platform needs.
   `SENTIN8_OTEL_ENDPOINT` is set.
 - **Cost attribution**: a run's charge lands in `ai.cost_ledger` in the same
   transaction that closes the run, priced from `ai.price_book`. Settlement is
-  a Bus consumer on `sentin8:ai:run:completed` posting to Bank8:Bill's public
+  a Bus consumer on `sentin8:ai:run:completed` posting to the billing service's public
   API - never a call from a handler, and `settled` flips only on
   acknowledgement so a billing outage does not lose a charge.
 - **Injection defence is layered, and the structural layer is the load-bearing
@@ -1500,7 +1665,7 @@ graph TD
     U --> I --> E
 ```
 
-- `tests/integration.rs`: adapters (openai/anthropic/ollama/vllm mock
+- `tests/integration.rs`: adapters (openai/anthropic/ollama/infer mock
   round-trips **including tool-call responses**), error taxonomy (429
   transient, 401 terminal), retry + fallback routing, DB RLS isolation,
   version immutability, filter load per env, chunk persistence,

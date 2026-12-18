@@ -19,13 +19,13 @@ custom_edit_url: https://github.com/Sentin8/sentin8-sdk/edit/main/DESIGN.md
 
 - **24 shared-plane crates** (SDD §2.1): core ×10 (errors, crypto, config,
   build-info, idempotency, registration, sdui, openapi, middleware,
-  service-discovery), identity ×4 (jwt, fapi, m2m, auth-client), tls ×2
-  (tls, tls-contracts), bus ×4 (bus-contracts, bus-client, membus, outbox),
-  shield ×1, shell ×2 (shell, audit), facade ×1 (`sentin8`).
+  service-discovery), identity ×4 (jwt, fapi, m2m, auth-client),
+  tls ×2 (tls, tls-contracts), bus ×4 (bus-contracts, bus-client, membus,
+  outbox), shield ×1, shell ×2 (shell, audit), facade ×1 (`sentin8`).
 - **The telemetry helper** - shield's `stat_emit` module generalized to
   the shared `stat.telemetry` MemBus publish path used by shield
   (policy decisions + shared metric emission) and by services emitting
-  metric frames directly (auth/ai/app/email8-mta class).
+  metric frames directly (auth/ai/app/example-mta class).
 - **`ScheduleDecl`** in `core/registration` - the declarative schedules
   section consumed by `sentin8-cli vertical enroll`.
 
@@ -197,6 +197,16 @@ pub struct ScheduleDecl {
 `cron.schedules` rows (env-scoped, `schedule_type` unique per
 (env, domain)).
 
+**`internalPath` is a prefix, not a route.** Cron posts to
+`{baseUrl}{internalPath}/schedules/run` with
+`{schedule_id, schedule_type, env_id, correlation_id, idempotency_key}`;
+`target_config` is never sent. A service serving
+`POST /v1/internal/schedules/run` therefore declares
+`{"internalPath": "/v1/internal"}`, and its handler dispatches on the
+`schedule_type` in the body. Declaring the full route doubles the suffix and
+every fire lands on a 404, so `check_schedules` refuses that form, and a
+`/trigger` route cron never calls, when the registration is printed.
+
 ### 3.1 MemBus frame (telemetry class)
 
 ```text
@@ -214,7 +224,7 @@ envelope: et  = sentin8:stat:telemetry:emitted
 Public crate APIs are unchanged except:
 
 - **facade**: the service modules (`flow`, `cron`, `stat`, `storage`,
-  `func`, `db`, `ai`, `sys`, `app`, `bff`, `secrets`) and the legacy
+  `func`, `db`, `ai`, `sys`, `app`, `bff`) and the legacy
   hand-rolled `AuthClient`/`Db8Client` types delete. `sentin8::auth`
   keeps `client`/`jwt`/`m2m`/`fapi`; `sentin8::tls`, `sentin8::bus`
   keep their shape.
@@ -350,7 +360,7 @@ DeviceResponse presentation form, and the OID4VP handover transcripts.
 One engine serves all three roles: the sentin8-auth ISSUER (mso_mdoc
 credential configurations, OID4VCI), the sentin8-auth VERIFIER (DCQL
 `mso_mdoc` queries + vp_token acceptance, OID4VP), and every vertical
-WALLET via the facade (`sentin8::mdoc`, wallet8 first). The engine
+WALLET via the facade (`sentin8::mdoc`, example first). The engine
 lives in the SDK because the dependency rule is one-way: auth builds
 on the SDK, verticals build on both - the mdoc binary format must not
 exist twice.
@@ -359,7 +369,7 @@ exist twice.
 graph TD
     ISS["sentin8-auth issuer (OID4VCI mso_mdoc)"] -->|"build MSO / IssuerSigned"| ENG["sentin8-cbor-mdoc engine"]
     VER["sentin8-auth verifier (OID4VP iso_mdl)"] -->|"verify MSO / DeviceResponse"| ENG
-    WAL["wallet8 / any vertical wallet"] -->|"build DeviceResponse / verify request"| ENG
+    WAL["example / any vertical wallet"] -->|"build DeviceResponse / verify request"| ENG
     ENG --> CIB["ciborium (deterministic CBOR)"]
     ENG --> P2["p256 (COSE ES256 Sign1)"]
     ENG --> SH["sha2 (valueDigests + handover)"]
@@ -465,7 +475,7 @@ from its own DA derivation; embedding any payload double-binds the
 signature.
 
 **Rejected alternatives.** A per-role implementation (issuer-side in
-auth, wallet-side in wallet8 - duplicates the digest/transcript logic
+auth, wallet-side in example - duplicates the digest/transcript logic
 and diverges); multipaz-style full 18013-7 stack (the suite demands
 exactly the two wire forms above - a full stack imports a surface the
 certification never exercises); COSE via the `coset` crate (its

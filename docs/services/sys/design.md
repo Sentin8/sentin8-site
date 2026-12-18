@@ -295,6 +295,14 @@ flowchart LR
 - **Light-mode assets**: `logo_url_light` / `logo_icon_url_light` exist
   because a dark logo is invisible on a light `theme_mode`. Per-field
   non-empty merge applies to them exactly like every other column.
+- **The brand typeface is two fields**: `font_family` names the face,
+  `font_url` says where its file lives. They are separate because the
+  name is what the renderer asks for while the URL is what the browser
+  must fetch, and a tenant may legitimately change one without the
+  other. The platform CSP is `font-src 'self'`, so the hosted UI never
+  loads `font_url` directly - Sentin8:Auth re-serves the bytes from its
+  own origin at `GET /v1/branding/font`. `font_url` is therefore an
+  upstream source, not a browser-facing URL.
 - **Read paths**: `GET /v1/env/{env_id}/branding/merged` merges org → env
   (admin preview); `GET /v1/env/{env_id}/branding/merged?app_id=…` adds
   the app row. Sentin8:Auth's `GET /v1/branding?client_id=…` performs the
@@ -354,7 +362,7 @@ stateDiagram-v2
 | **Memberships** | `GET/DELETE /v1/org/{org_id}/memberships` | `sys:read` / `sys:memberships:admin`. |
 | **Invitations** | list/create/accept/revoke under `/v1/org/{org_id}/invitations…` | `sys:memberships:admin`. |
 | **Branding** | org base, env override, app override (`/v1/env/{env_id}/applications/{app_id}/branding`), `/merged[?app_id=]` | `sys:read` / `sys:org:admin` / `sys:env:admin`. The app scope keys on the OAuth `client_id` that `sys.app_instances.oauth_client_id` records; Dash edits all three scopes through this API. |
-| **Resolver (BFF/TLS)** | `/v1/resolve/hostname`, `/v1/app-instance/scopes`, `/v1/app-instance/auth-mode`, `/v1/env/{id}/auth-domain`, `/v1/env/{id}/app-custom-domain` | `sys:instances:read`. |
+| **Resolver (BFF/TLS)** | `/v1/resolve/hostname`, `/v1/app-instance/scopes`, `/v1/app-instance/auth-mode`, `/v1/env/{id}/auth-domain`, `/v1/env/{id}/app-custom-domain`. An app instance resolves by its stored address OR by the address its org's current domain implies (`{app}.{env}.{org_domain}`, `default` addresses only); an `org` domain change reaches requesters before the stored row is repaired. | `sys:instances:read`. |
 | **Bootstrap** | `GET /v1/bootstrap` | `sys:read`. |
 | **Catalog** | `GET /v1/scopes/catalog`, `GET /v1/verticals/services` | open / `sys:read`. |
 | **Audit** | `GET /v1/audit` (`audit:read`; non-admins forced to own env; keyset pagination `after_ts`/`after_id` over `limit`/`offset`), `POST /v1/audit` (`audit:write`, **M2M-only**; `service` = DCR client_id). |
@@ -523,17 +531,23 @@ graph LR
    transaction-local - the context set and every statement of the write
    path share one explicit transaction; any statement needing a different
    env re-sets it inline (emit blocks end on the system env).
-2. **Outbox-first**: event rows insert in the SAME transaction as the
+2. **Every tenant read carries a context**: a read of a FORCE-RLS table
+   runs inside an explicit transaction after `set_rls_context`, never
+   directly on the pool. A pool read carries no context, the SELECT
+   policy admits nothing, and an existing row reads as absent. The
+   organization update reads its before-snapshot in the same transaction,
+   under the SYSTEM env, as the update itself.
+3. **Outbox-first**: event rows insert in the SAME transaction as the
    domain change; a failed emit never blocks the request (heals via
    backstops).
-3. **No cross-service DML**: sys holds no grants on `auth.*`;
+4. **No cross-service DML**: sys holds no grants on `auth.*`;
    provisioning rides auth's provision API (target-env header), reads
    ride `GET /v1/admin/users/{id}/roles|groups`; the direct DML helpers
    are deleted.
-4. **Audit row env = caller env** (`audit_tx` re-sets context before its
+5. **Audit row env = caller env** (`audit_tx` re-sets context before its
    INSERT); audit ingest stamps `service` from the verified M2M
    client_id only (user tokens 403).
-5. **Org/env lifecycle is synchronous in-process**: the create handler
+6. **Org/env lifecycle is synchronous in-process**: the create handler
    provisions the access model through auth's API before responding -
    200 means fully provisioned (record + access model + events); a
    provisioning failure compensates by deleting the record and
@@ -545,13 +559,21 @@ graph LR
    `identity:updated` event remains the fleet-wide channel but is
    asynchronous (outbox→relay→bus→SSE) and cannot be read-your-writes
    for the process that granted.
-6. **Invitation acceptance is email-bound** (proof-of-possession);
+7. **Invitation acceptance is email-bound** (proof-of-possession);
    acceptance never fabricates groups (missing access model → 409).
-7. **Branding merge**: env override → org base, non-empty wins;
+8. **Branding merge**: env override → org base, non-empty wins;
    `merged` is read-only.
-8. **Resolver endpoints are read-only** and scoped to
+9. **Resolver endpoints are read-only** and scoped to
    `sys:instances:read` - tenant resolution data cannot be mutated
    through them.
+9b. **An app address follows its org's domain.** The address rule is
+   `{app}.{env}.{org_domain}`: a function of the org's domain, not a
+   constant. The resolver matches an app instance by the address its
+   org's CURRENT domain implies as well as by its stored address, so an
+   org domain change is reachable at once and a lost repair event
+   cannot make an instance unreachable. A `custom` address is the
+   operator's own verified choice and is matched by its stored form
+   only.
 8b. **`GET /v1/resolve/hostname` fails closed on an
    unresolvable env.** The org-domain pattern path
    (`{service}.{env_slug}.{org_domain}`) answers ONLY when the env row
@@ -569,7 +591,7 @@ graph LR
    cache TTL - sentin8-tls README §6).
    The `ops`-slug system-env branch (a real env by construction) is
    unaffected.
-9. **`authorize_org` reads group names** (auth's
+10. **`authorize_org` reads group names** (auth's
    `GET /v1/admin/users/{id}/groups`): provisioning assigns the creator
    to the group `sentin8:org:{org_id}:owners` - the UUID-embedded
    GROUP name proves membership in THIS org (a foreign org's group
@@ -585,7 +607,7 @@ graph LR
 ```mermaid
 graph TD
     U["Pure unit (5)<br/>logic/config key contracts · no TLS-derive steps ·<br/>branding merge (org→env→app, light assets)"]
-    I["Integration (DB-gated, runtime-skip, 8)<br/>scope negation (9 routes) · resolver token/scope matrix ·<br/>invitation accept/unprovisioned/email-binding ·<br/>set_service outbox event · provisioning groups"]
+    I["Integration (DB-gated, runtime-skip, 9)<br/>scope negation (9 routes) · resolver token/scope matrix ·<br/>invitation accept/unprovisioned/email-binding ·<br/>set_service outbox event · provisioning groups ·<br/>org update reads under row security"]
     E["E2E<br/>org/env lifecycle through the live platform (create → immediately usable)"]
     U --> I --> E
 ```

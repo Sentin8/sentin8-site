@@ -68,7 +68,7 @@ sequenceDiagram
 
 `vertical:service:resource:operation`, colon-separated, no dots -
 aligned with the OAuth scope convention
-(`bank8:ledger:account:updated`, `hotel8:pms:reservation:created`).
+(`example:ledger:account:updated`, `example:pms:reservation:created`).
 Payloads are self-contained envelopes: `event_type`, `env_id`,
 `subject_id`, `correlation_id`, `idempotency_key`, and the full domain
 snapshot the consumer needs - the less a consumer must call back, the

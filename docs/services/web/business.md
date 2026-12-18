@@ -24,7 +24,7 @@ time. The business value it delivers:
   runtime discovery keeps the fleet small and apps deployable without
   restarts.
 - **Zero compile-time vertical knowledge.** App directories exist in
-  every workspace (`sentin8/apps/`, `bank8/apps/`, `hotel8/apps/`…);
+  every workspace (`sentin8/apps/` and each vertical's `apps/`);
   hardcoding those paths would couple the platform to its verticals.
   Registry-key discovery keeps the host generic - a newly enrolled app
   is served the moment its key exists.

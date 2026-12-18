@@ -233,8 +233,9 @@ erDiagram
 ```
 
 - `stat.events` - `PARTITION BY RANGE (timestamp)` with daily partitions
-  (`stat_events_YYYY_MM_DD`, today + 7 seeded); the pipeline reads
-  `processed=false` via the partial index; dedupe by event id.
+  (`stat.stat_events_YYYY_MM_DD`, schema-qualified); maintenance is
+  owned by stat itself (see Partition maintenance below); the pipeline
+  reads `processed=false` via the partial index; dedupe by event id.
 - Daily aggregates (`_metrics|events|sessions|conversions|engagement|geo|
   device_daily`) - one row per event (no unique constraint; summed at
   query time) except `aggregate_metrics_daily`, which upserts on
@@ -378,7 +379,7 @@ flowchart TD
     PENG[Shield boot load fails] --> NS[refuse to start]
     SSE[hot-reload stream down] --> RC[2s reconnect; cache retained]
     EMPTY[request: no coverage for env] --> SYNC[sync engine.load under reload_lock] --> EVAL[re-evaluate; still empty → deny fail-closed]
-    PART[partition missing for far-future ts] --> FUT[worker stage1 rejects >5min future / >24h past]
+    PART[partition absent] --> ENS[stat.ensure_events_partitions_ahead<br/>boot + hourly re-extend in stat schema]
 ```
 
 - **No local retry** - the ingest produce is fire-and-forget; the
@@ -392,9 +393,21 @@ flowchart TD
   10s publish refreshes; rollup DB rows are the durable layer.
 - **Audit-journal spill**: the shared journal is the only durable spill
   for admin paths; the journal → Sys push loop is not spawned here yet.
-- **Partition maintenance**: initial partitions cover today + 7 days;
-  creating later partitions is an operational concern (no auto-partition
-  loop in stat).
+- **Partition maintenance**: stat owns it end to end. The init SQL
+  seeds schema-qualified partitions for today + 7 and defines
+  `stat.ensure_events_partitions_ahead(days)`, which creates every
+  missing daily partition for `today .. today+days` in the `stat`
+  schema (idempotent; `stat_events_ahead_days` on the schema's
+  `stat_maintenance` table tunes the horizon, default 3). The worker
+  calls it at boot and then hourly - the horizon is re-extended
+  regardless of whether the process runs without restart. Every
+  dynamically created partition is fully schema-qualified, so it lands
+  in `stat` regardless of the executing role's `search_path` (the
+  superuser path resolves `auth` first - an unqualified
+  `CREATE TABLE ... PARTITION OF` lands in `auth`, which is the
+  STATPART defect this replaces: partitions the parent never sees, and
+  every insert fails with `no partition of relation "events" found for
+  row` until the fleet is restarted from a re-seeded database).
 
 ## 7. Concurrency & Performance Model
 
@@ -455,7 +468,8 @@ graph LR
    stage (the per-property `session_timeout_minutes` setting is not
    honored in code).
 9. **Future/past event rejection** at pipeline stage1: >5 min future,
-   >24 h old - no partition misses.
+   >24 h old - event timestamps therefore always land inside the
+   maintenance horizon (§cross-cutting).
 10. **Metric type stability**: `.issued/.created/.completed` suffixes make
     a name a counter (SUM on conflict); everything else is a gauge
     (last-write-wins) - determined once at first upsert.
@@ -493,9 +507,14 @@ graph TD
 - The pure suites pin serialization and summary shapes (PII stripping,
   serde, `ArchiveSummary`, `EventRecord`); the pipeline itself needs
   live PG + Valkey + Bus and is covered by the lifecycle e2e.
-- **Deliberately NOT tested here**: partition maintenance, Bus relay
+- **Deliberately NOT tested here**: Bus relay
   (platform suite), rollup SQL windows (live), alert thresholds against
-  real traffic, TLS, archive storage writes.
+  real traffic, TLS, archive storage writes. Partition maintenance IS
+  covered here: the SQL function is exercised against live PG at boot
+  (every partition it creates is schema-qualified and landable; the
+  boot log line names `partitions ensured` with the horizon), making a
+  wrong-schema or missing-partition boot a visible failure rather than
+  silent ingest loss.
 
 ## 10. Open Questions
 

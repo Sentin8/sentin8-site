@@ -47,7 +47,7 @@ graph TD
         J[("cron.jobs")]
         D[("cron.dlq")]
     end
-    OWNER["Owning service<br/>(e.g. bank8-ledger)"]
+    OWNER["Owning service<br/>(e.g. example-ledger)"]
     BUS["sentin8:bus"]
     ENROLL["sentin8-cli vertical enroll<br/>--section=schedules upsert"]
     ENROLL -- "declarative ScheduleDecl<br/>(baseUrl resolved by CLI)" --> T

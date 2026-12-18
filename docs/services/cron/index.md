@@ -15,7 +15,7 @@ service's internal contract. Services never run their own schedulers.
 
 ## Use cases
 
-- **Filing calendars** - Bank8:Reporting's regulatory filing schedule
+- **Filing calendars** - a reporting service's regulatory filing schedule
   runs as declarative cron work.
 - **Maintenance sweeps** - secrets expiry checks, AI archive
   rotations, statement generation windows.

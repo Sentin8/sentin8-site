@@ -24,7 +24,7 @@ canonical audit trail. The business value it delivers:
   resolution, branding, feature gating); they live in `sys.*` tables
   owned by exactly one service.
 - **Zero compile-time vertical knowledge.** Sys knows nothing about
-  bank8, hotel8, or any other vertical - verticals register their admin
+  every vertical, or any other domain unit - verticals register their admin
   scopes, services, error codes, and listings at runtime
   (`vertical enroll`); sys only persists and serves them.
 - **Authorization is data, not code.** Shield policy sets, ReBAC
