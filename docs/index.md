@@ -62,6 +62,8 @@ enrollment). A few that exist today:
 | Hotel8 | Hospitality - PMS, POS, distribution, loyalty | [hotel8.dev](https://hotel8.dev) |
 | Exchange8 | Capital markets - ME, OMS, SOR, clearing | [exchange8.dev](https://exchange8.dev) |
 | Trade8 | Trading - desk, router, risk, feeds | [trade8.dev](https://trade8.dev) |
+| Serv8 | Service management - the governance core for agents and operators | [serv.sentin8.dev](https://serv.sentin8.dev) |
+| Simul8 | External platform simulators - the outside world as enrolled services | [simul.sentin8.dev](https://simul.sentin8.dev) |
 | Bill8 | Billing & payments for platforms | [bill8.dev](https://bill8.dev) |
 | Email8 | Email - MTA, store, access, webmail | [email8.dev](https://email8.dev) |
 | Wallet8 | Digital wallet - OID4VCI issuance, OID4VP presentation | [wallet8.dev](https://wallet8.dev) |

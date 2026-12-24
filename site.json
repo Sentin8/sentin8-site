@@ -414,6 +414,15 @@
       "kind": "extension"
     },
     {
+      "slug": "simul8",
+      "name": "Simul8",
+      "accent": "#3D7EA6",
+      "summary": "External platform simulators - the outside world as enrolled services speaking each party's own wire protocol: mobile networks and SMS, card networks and payment schemes, identity verifiers, certificate authorities, watchlists, market venues and regulatory portals.",
+      "chip": "simul.sentin8.dev",
+      "href": "https://simul.sentin8.dev/",
+      "kind": "extension"
+    },
+    {
       "slug": "bill8",
       "name": "Bill8",
       "accent": "#7B4FBF",
