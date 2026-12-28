@@ -69,6 +69,15 @@ canonical audit trail. The business value it delivers:
 
 ## 3. Business Capabilities
 
+Authorized operators can discover registered operation summaries for a selected
+environment and distinguish known enablement from unknown state. The result
+identifies its target even when no operations are visible. Discovery does
+not grant permission to perform the listed operations.
+Registered owner contracts record supported operation declarations separately
+from environment enablement and access decisions. Authenticated planning clients
+can read enabled contracts without gaining dispatch authority.
+Discovery lists the owner's declared exposure without treating it as permission.
+
 ### 3.1 Tenant Lifecycle (the flagship family)
 
 | Capability | Business rule |

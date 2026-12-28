@@ -554,6 +554,10 @@ network assumption, and no shared bearer token floating between services.
     maintenance.
 14. Policy sets are **data** (versioned, shadowable, hot-reloaded) - never
     hidden in compiled code.
+15. **Image bytes never persist.** A chat image part is validated in memory and
+    forwarded to the provider in the same request; it is skipped on
+    serialisation, excluded from traces and the audit journal (which carry the
+    text-only prompt hash), and enters the cache key only as an opaque digest.
 
 ---
 

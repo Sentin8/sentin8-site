@@ -284,7 +284,7 @@ session token id is known; GETs do not):
 | Endpoint | Use | Auth |
 |---|---|---|
 | `POST /v1/sign-in` {email, password} | credential sign-in; response `ok` (token, cookie) or `needs_mfa` (pending_token_id, factor_id) | anonymous → cookie session |
-| `POST /v1/sign-up` {email, password, first_name?, last_name?} | registration | anonymous |
+| `POST /v1/sign-up` {email, password, first_name?, last_name?, client_id?} | registration; `client_id` names the requesting app so its `allow_signup` policy is enforced (403 when the app admits no self-registration) | anonymous |
 | `GET /v1/session` | session probe (device, assisted, wallet polling) | cookie |
 | `POST /v1/mfa/verify` {code, pending_token_id} | TOTP step (sign-in activation; consumes the pending challenge and activates the session) | pending session token |
 | `POST /v1/password/reset-request` {email} | reset email send | anonymous (always-success response) |
@@ -296,7 +296,7 @@ session token id is known; GETs do not):
 | `GET /v1/ciba/assisted/{auth_req_id}` / `POST .../complete` | Assisted Login read/confirm | cookie+CSRF |
 | `GET /v1/auth/wallet/metadata` | trusted issuer info for wallet UI | anonymous |
 | `GET /v1/branding?client_id=[&origin=]` | tenant + requesting-app merged branding (org → env → app) | cookie, credentials include |
-| `GET /v1/auth/client/display?client_id=` | the REQUESTING client's DCR display fields (RFC 7591 §2.1 - logo/policy/TOS rendering on the sign-in page) | anonymous (pre-session surface) |
+| `GET /v1/auth/client/display?client_id=` | the REQUESTING client's DCR display fields (RFC 7591 §2.1 - logo/policy/TOS rendering on the sign-in page, plus `allow_signup` which hides the Sign up link and sign-up form for an employee app) | anonymous (pre-session surface) |
 | `POST /v1/sign-in/identify` | step 1: email → continuation token + method hints (identifier-first) | anonymous, bot-gated |
 | `POST /v1/passkey/sign-in/begin` + `/finish` | step 2 passkey factor: assertion ceremony → active session | continuation token; WebAuthn userVerification=required |
 
@@ -326,6 +326,7 @@ matching Flutter route.
   401/403/409/422/429 to friendly copy; network failures are generic retries.
 - **Branding resolution**: Auth resolves **org-base → env-override → app-override** (per field, non-empty wins; the app scope keys on the authorize request's `client_id`, see auth `DESIGN.md` §4.1). The UI falls back per-field (compiled default → branding value → bundled logo).
 - **Theme/text propagation rule**: a page NEVER uses a fixed palette style. All text goes through the brightness-aware helpers (`h1For`/`h2For`/`h3For`/`bodyFor`/`bodySecondaryFor`/`captionFor`/`labelFor`) and all muted icons through `iconMutedFor`/`textPrimaryFor`. Those helpers resolve brightness from `Theme.of(context)` and the font from the tenant `fontFamily` (via the `ThemeData.textTheme` that `sentin8ThemeForBranding` builds), so a tenant `theme_mode`, palette, and font reach every page - including MFA, forgot/reset password, email verification, account recovery, device approval, assisted login, and wallet sign-in.
+- **Page layout rule**: a page's form panel sits in the horizontal AND vertical middle of the viewport. A scrollable body gives its child unbounded height, so `MainAxisAlignment.center` has no free space to distribute and the panel anchors to the top; the scrollable sign-in body therefore floors its column at the viewport height (`LayoutBuilder` + `BoxConstraints(minHeight: constraints.maxHeight)`), which keeps the panel centred while the form can still scroll on a short screen. The sign-in footer (legal links + Powered by) sits directly under the dialog in the same centring column - never pinned to the bottom of the page. Because the footer takes part in that centring, the column carries a hidden, non-interactive mirror copy of the footer above the dialog so the visible footer and its mirror cancel out and the dialog itself stays at the exact vertical centre (a hardcoded spacer would drift with the footer's height). The other pages centre via a bounded body (`Column` directly or `GlassPanel`'s own `Center`); the widget test `Sign In panel is vertically centred in the viewport` pins the rule.
 - **Logo rule**: every page that has a brand header renders `Sentin8Logo`, which resolves `logo_icon_url` → `logo_url` → bundled SVG, and - on a light theme - prefers `logo_icon_url_light`/`logo_url_light` before the dark pair, so a dark wordmark never lands on a light card.
 - **Brand typeface**: the tenant face arrives as `font_url` (where the file lives) plus `font_family` (the name to register it under). The UI never loads `font_url` itself: `BrandingFontScope` fetches `/v1/branding/font` - same origin, so `font-src 'self'` admits it - registers the bytes with a `FontLoader` under `font_family`, and only then rebuilds the theme with that family. A missing URL, a failed fetch or an undecodable file leaves the compiled face in place; the guard-rails (https only, timeout, size cap, content-type allowlist) live server-side in Auth.
 - **Custom CSS**: the tenant `custom_css` string is injected as a single same-origin `<style id="sentin8-tenant-css">` element (created/updated on branding load; never fetched, never `@import`-ed) so tenant rules apply to the Flutter host document (fonts, scrollbars, focus rings) without a network dependency or CSP break.
@@ -337,7 +338,12 @@ matching Flutter route.
   links - so the End-User sees WHICH client they are authenticating
   to (the OP's display SHOULD). Absent members render nothing; an
   unknown client falls back to the platform branding alone. The strip
-  links open in a new tab (the same footer posture).
+  links open in a new tab (the same footer posture). The name shown is the
+  app's own host, derived from the authorize request's `redirect_uri`
+  (`https://bff.{app-host}/auth/callback` -> `{app-host}`), so the End-User
+  sees the address they are signing in to instead of the DCR's generated
+  `app-instance-<uuid>` client name; a missing `redirect_uri` falls back to
+  the registered `client_name`.
 - **TLS posture**: served only from the Auth TLS origin (platform post-
   quantum TLS); no external CDN dependencies (CanvasKit is force-served from
   `/canvaskit/` on the same origin - air-gapped-safe loading).
@@ -397,7 +403,11 @@ flowchart TD
    authorization to a fresh `/oauth/authorize` rather than fabricating a
    code-grant completion client-side.
 6. Enumeration is never leaked (reset requests report unconditional success).
-7. No `unsafe` Dart interop beyond documented `package:web` bindings; the
+7. A client that does not admit sign-up (`allow_signup = false` in its
+   display metadata) renders no Sign up link and no sign-up form; a direct
+   `/sign-up` visit answers with the unavailable notice. The server enforces
+   the same policy, so the hidden link is never the only guard.
+8. No `unsafe` Dart interop beyond documented `package:web` bindings; the
    WebAuthn interop pages (unrouted) use plain JS interop without unsafe
    casts, with base64url helpers implemented in Dart.
 

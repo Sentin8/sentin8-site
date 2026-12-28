@@ -43,7 +43,7 @@ one durable message record. The business value it delivers:
 | Message intake | `POST /v1/send` (M2M, Shield-gated) and the producer-side `post_outbox` + pusher DBX path - the inbox row commits with the producer's domain change |
 | Durable inbox | `post.inbox` (RLS env-scoped) with category (`transaction|security|marketing|system`), priority (`low|normal|high`), body format (text/html/markdown), recipient fields, metadata |
 | View channel | In-app delivery that ALWAYS delivers (the record of truth) - before any external gateway attempt |
-| External gateways | Email (SMTP HTTP relay when `gateway_url` is declared), push/sms/web_push/mail (stub dispatch behind the same seam); scope-tiered gateway config (`sys`/`org`/`env`) |
+| External gateways | Real provider adapters per channel, chosen per environment with priority failover: email via `email8` or `smtp_relay`; SMS via `twilio`, `sns`, or `voip.ms`; push/web_push via `sentin8:push`; scope-tiered gateway config (`sys`/`org`/`env`) |
 | Delivery records | Per-channel `post.deliveries` with retry state - backoff curve 1s → 5s → 30s → 2m → 10m, max 3 retries |
 | Dead-letter queue | Failed external deliveries land in `post.dlq`; replay resets the inbox row and re-pends the delivery |
 | Events | `notification.received` on View delivery (direct Bus produce); read receipts via the local outbox in the same transaction as the read |
@@ -58,9 +58,8 @@ one durable message record. The business value it delivers:
 | Out of scope | Owner |
 |---|---|
 | Producers' domain changes | The producing service (it writes its own outbox in its own transaction; Post never writes producer tables) |
-| Gateway provider credentials | Sentin8:Secrets (referenced via `secret_ref`, resolved at delivery time) |
+| Gateway provider credentials | Sentin8:Secrets (referenced via `*_ref`, resolved tenant-scoped at delivery time) |
 | Shield substrate | `sys.policy_sets` (Post stores tenant sets there through its admin surface and reads for evaluation) |
-| Real push/SMS provider adapters | Stub dispatch today (FCM/APNs land behind the same `gateway_dispatch` seam) |
 
 ## 3. Business Capabilities
 
@@ -71,7 +70,8 @@ one durable message record. The business value it delivers:
 | Send | Inbox-first insert; producer identity from the verified token (`stream_family = sub`), never caller input |
 | Relay | Hybrid LISTEN/NOTIFY (millisecond wake) + 5s safety poll; batch ≤ 50 undelivered in created_at order; startup drains pre-existing undelivered rows |
 | View channel | Always delivered first - the record of truth; a FCM/SMTP outage never loses the message |
-| External channels | Additive: dispatch through the gateway adapter seam; email rides the SMTP HTTP relay when configured; stubs otherwise |
+| External channels | Additive: dispatch through the configured provider per channel (email8 / smtp_relay / twilio / sns / voip.ms / sentin8:push); failover on a retryable failure |
+| SMS length | The notification body is delivered as written - never truncated or split by Post. A provider whose single-message ceiling is shorter than the body (VoIP.ms: 160 characters in one SMS) receives it through its long-message path instead (VoIP.ms: one text-only MMS, up to 2048 characters); a body past that ceiling fails permanently with the reason recorded |
 | Terminal delivery | Delivered rows are terminal - no double delivery; replayed relay passes skip delivered rows |
 | Read receipts | `notification:read` emitted via the local outbox in the SAME transaction as the read - badge counters update on every device within one hop |
 | Unread counts | Computed per recipient; degrades to 0 on error (understates, never fails the read) |
@@ -164,7 +164,7 @@ one durable message record. The business value it delivers:
 
 ## 10. Open Business Questions
 
-- FCM/APNs push adapters land behind the same `gateway_dispatch` seam as the SMTP relay (the seam is the contract; retry/DLQ machinery is adapter-agnostic).
+- Per-channel provider failover is priority-ordered (first enabled row is primary); richer provider receipts arrive per adapter.
 - The audit-journal → Sys push loop rides the shared shell task.
 - Per-hook traffic splitting and richer provider receipts arrive with the real adapters.
 

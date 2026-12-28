@@ -9,6 +9,10 @@ custom_edit_url: https://github.com/Sentin8/sentin8-bff/edit/main/DESIGN.md
 
 ## 1. Scope & Context
 
+`/proxy/command/v1/...` uses the standard runtime service resolver, app service
+whitelist, scope delegation, and tenant headers. BFF does not create a
+command-center-specific trust path or keep local command state.
+
 Sentin8:BFF is the **Delegation Gateway and token guardian**: the single
 backend-for-frontend through which every browser app reaches platform
 services. It owns the web session lifecycle (encrypted server-side token
@@ -178,7 +182,7 @@ sequenceDiagram
 
     B->>F: GET /auth/login (app instance from TLS headers)
     F->>F: resolve app instance + auth domain + DCR client
-    F-->>B: 302 authorize + PKCE cookie (Max-Age 300)
+    F-->>B: 302 authorize + PKCE cookie (Max-Age 1200)
     B->>A: authorize (user signs in / MFA)
     A-->>B: 302 callback?code
     B->>C: GET /auth/callback
@@ -240,6 +244,15 @@ erDiagram
   CIBA backchannel (app-instance client, public PKCE). `env_id` scopes the
   row; the proxy's per-app scope/service whitelists live on
   `sys.app_instances` and are read context-first.
+- **The native handoff scheme is the instance's.** One BFF process fronts
+  every app instance, and the deep-link scheme belongs to the app the device
+  is (`dev.loon8.app`, `com.bank8.ebank`). `sys.app_instances.
+  native_app_scheme` carries the instance's scheme (copied from the app's
+  listing at install and reconcile); the callback reads it for the flow's
+  instance and redirects to `{scheme}:/oauth2redirect`. The process-wide
+  `SENTIN8_BFF_NATIVE_APP_SCHEME` is a fallback only for a surface that
+  declares no instance scheme, never an override - an instance scheme always
+  wins, or one product's handoff would open another product's app.
 - **Valkey keys** (not tables, but part of the durable model):
   `bff:session:{session_id}` (session JSON, TTL = idle TTL),
   `bff:delegated:{session_id}:{env_id}:{service}` (RFC 8693 token cache,
@@ -265,7 +278,7 @@ stateDiagram-v2
 
 | Endpoint | Gate | Notes |
 |---|---|---|
-| `GET /auth/login`, `GET /auth/sign-up` | none | Redirect to env-scoped Auth authorize, PKCE verifier cookie. |
+| `GET /auth/login`, `GET /auth/sign-up` | none | Redirect to env-scoped Auth authorize, PKCE verifier cookie. The `bff-pkce` cookie carries `Max-Age=1200` (`PKCE_COOKIE_TTL_SECS`): Auth's PAR `request_uri`, identify continuation token and issued code each live 600 s, so a user who pauses on the hosted sign-in page can still reach the callback with the verifier intact (a 300 s cookie expired first, the callback sent an empty verifier and Auth answered 400 `invalid_grant: PKCE verification failed`). |
 | `GET /auth/callback` | code exchange | D4 fail-closed claims decode, D3 auth-env match, F-A app-group gate. |
 | `GET /v1/health`, `GET /readiness`, `GET /metrics` | none | Liveness (build hash), Valkey ping, static gauges. |
 
@@ -274,7 +287,7 @@ stateDiagram-v2
 | Endpoint | Gate | Emits |
 |---|---|---|
 | `GET /auth/session` | session cookie | metadata + csrf token only - never tokens. |
-| `POST /auth/sign-out` | session cookie | refresh revoked at `/oauth/revoke`; session destroyed; both cookies cleared. |
+| `POST /auth/sign-out` | session cookie | refresh revoked at the SESSION'S ISSUER (`/oauth/revoke`, carrying `client_id` - an app-instance client is public, so its client_id is its credential); that revoke ends the OP session behind `__session`. Session destroyed; both cookies cleared - `bff-session` on the app-instance domain, `__session` on the ISSUER's registrable domain. |
 | `POST /auth/refresh` | session cookie | token/scope/expiry updated in place. |
 | `POST /bff/action/{action}` | session + Shield `evaluate_full` + `service_actions` registry lookup | registry-defined downstream call. |
 | `ANY /proxy/{service}/{*rest}` | session + D2 + CSRF (mutations) + delegation logic | upstream call; transparent refresh; Stat tagging. |
@@ -413,10 +426,15 @@ sequenceDiagram
 ## 5. Cross-Cutting Concerns
 
 - **Authentication**: the browser holds only the `bff-session` cookie
-  (`HttpOnly; Secure; SameSite=None`, domain scoped to the app instance by
+  (`HttpOnly; Secure; SameSite=Lax`, domain scoped to the app instance by
   stripping the leading `bff.`; ≥4 labels required, otherwise exact-host).
   The BFF verifies nothing from the client except the session - bearer
   verification of the stored tokens happens server-side when forwarded.
+- **Origin gate** (`src/origin.rs`): a BFF host serves one origin,
+  `https://{app_host}` derived from `bff.{app_host}`. CORS allows that
+  origin only; a cookie-carrying request with a foreign `Origin`, or a
+  state-changing cookie request with no `Origin`, is refused (403).
+  Bearer-authenticated native clients are not ambient and unaffected.
 - **Tenant resolution + RLS context**: TLS-injected `X-Sentin8-*` headers
   first (hostname fallback only behind `SENTIN8_BFF_HOSTNAME_FALLBACK`);
   `org_id` is never accepted from clients - it is derived from `env_id` in
@@ -543,9 +561,9 @@ graph LR
    domain (never the platform root), preventing cross-app replay;
    non-conforming hosts get an exact-host cookie.
 8. **No `unsafe` code.** Encryption is AES-256-GCM via the shared crypto
-   crate; key material comes from `SENTIN8_BFF_ENCRYPTION_KEY` (the
-   built-in development default is rejected operationally - production
-   must set a real key; the KeyRing rotation module exists for re-wraps).
+   crate; key material comes from `SENTIN8_BFF_ENCRYPTION_KEY` - the service
+   refuses to start when it is unset, shorter than 32 bytes, or the retired
+   placeholder. The KeyRing rotation module exists for re-wraps.
 9. **Multi-session revocation keeps the current session.**
    `DELETE /v1/auth/sessions` and `/sessions/{id}` destroy only records
    whose `user_id` equals the caller's (`user_id` ownership predicate,

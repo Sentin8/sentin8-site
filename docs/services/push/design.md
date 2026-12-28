@@ -346,6 +346,15 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
+    PROVIDERS {
+        uuid id PK
+        uuid env_id
+        text provider "apns|fcm"
+        jsonb config "host+topic / project_id"
+        text credential_ref "secrets:// reference"
+        boolean is_enabled
+        int priority
+    }
     OUTBOX {
         uuid id PK
         uuid env_id
@@ -373,7 +382,16 @@ Ownership notes:
   holder-match RLS helper returns `UUID`, and comparing a text column against it
   is a type error the migration rejects.
 - `devices.token_ref` is a **secret reference**, never the token, and **may be
-  NULL**: an SSE-only client needs no provider token.
+  NULL**: an SSE-only client needs no provider token. A `token_ref` that is a
+  `scheme://` reference resolves tenant-scoped from Sentin8:Secrets at send
+  time; a bare legacy value is treated as a literal.
+- `providers` is **env-scoped** (`UNIQUE (env_id, provider)`), RLS `ENABLE` +
+  `FORCE`: the environment chooses which device-push provider serves it
+  (`apns` for iOS, `fcm` for Android), supplies its non-secret config (APNs
+  `{host, topic}` or the FCM `{project_id}`) and a `credential_ref` reference.
+  The relay reads it through the owner-side SECURITY DEFINER
+  `push.sentin8_provider_for_env(env, provider)` (the relay has no tenant
+  context). No provider literal (host, topic, project) is hardcoded.
 - `devices` has `UNIQUE (env_id, user_id, device_id)`, so a re-registration
   replaces the row and a device cannot be claimed by a second user.
 - `deliveries.device_id` is `ON DELETE SET NULL`, so a delivery stays auditable
@@ -430,9 +448,10 @@ stateDiagram-v2
 | `GET /subscribe` | client | bearer token; owner-match | SSE stream plus backlog replay |
 | `POST /v1/deliver` | Post only | M2M `sentin8:push:deliver:write` or `sentin8:sys:admin` | the only cross-service edge |
 | `GET /v1/admin/deliveries?limit=` | admin | Shield admin scope | recent deliveries for the tenant |
-| `GET /v1/admin/ui/{page}` | admin | Shield `sentin8:push:admin` -> `sentin8:push:read` | SDUI page definitions (`overview`, `devices`, `deliveries`, `settings`) rendered by Sentin8:Dash |
-| `GET /v1/admin/{resource}` | admin | Shield `sentin8:push:admin` -> `sentin8:push:read` | SDUI table rows (`devices`, `deliveries`) read under an explicit tenant transaction |
+| `GET /v1/admin/ui/{page}` | admin | Shield `sentin8:push:admin` -> `sentin8:push:read` | SDUI page definitions (`overview`, `devices`, `deliveries`, `settings`, `providers`, `providers/new`) rendered by Sentin8:Dash |
+| `GET /v1/admin/{resource}` | admin | Shield `sentin8:push:admin` -> `sentin8:push:read` | SDUI table rows (`devices`, `deliveries`, `providers`) read under an explicit tenant transaction |
 | `POST /v1/admin/devices` | admin | Shield `sentin8:push:admin` -> `sentin8:push:write` | revoke alias - the SDUI renderer only emits POST (architecture-principles §4.15) |
+| `POST /v1/admin/providers` | admin | Shield `sentin8:push:admin` -> `sentin8:push:write` | save an env's push provider row (`apns`|`fcm`, non-secret config, `credential_ref`); write-time validation (unknown provider, missing config key, inline credential, non-reference credential all 400) |
 
 ```mermaid
 sequenceDiagram
@@ -531,8 +550,11 @@ counts no new work. The live SSE path writes no row, so it has nothing to dedupe
 **Rate limiting.** Client endpoints are per-user limited by the shell's limiter.
 `/v1/deliver` is M2M and limited per workload.
 
-**Provider credentials.** Resolved from Sentin8:Secrets by `token_ref` at send
-time, per delivery. Never cached in a table, never logged.
+**Provider credentials.** Resolved from Sentin8:Secrets by the provider's
+`credential_ref` at send time, per delivery, tenant-scoped
+(`x-sentin8-target-env-id`; secrets DESIGN.md §5). The device token
+(`devices.token_ref`) resolves the same way when it is a reference. Never
+cached in a table, never logged.
 
 **Graceful drain.** Shell-owned. Live SSE streams are closed on drain so clients
 reconnect to another replica and replay their backlog. The drain signal is the

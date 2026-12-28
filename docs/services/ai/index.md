@@ -22,6 +22,9 @@ knowledge bases, and audit on every call.
   user tokens.
 - **Document intelligence** - ingestion pipelines chunk, embed, and
   index uploads from Sentin8:Storage.
+- **Identity reading** - a chat message carries a photographed document (ID
+  card, form) to a vision-capable model the tenant enrolled, and the model
+  returns the fields as structured JSON; the image is never stored or logged.
 
 ## API surface
 
@@ -29,7 +32,7 @@ knowledge bases, and audit on every call.
 |---|---|---|
 | `/v1/health` | GET | none |
 | `/v1/embed` | POST | Shield `sentin8:ai:embed` |
-| `/v1/chat` | POST | Shield `sentin8:ai:chat` |
+| `/v1/chat` | POST | Shield `sentin8:ai:chat:write`; an image-bearing request also evaluates `sentin8:ai:vision:write` |
 | `/v1/documents` | POST/GET | Shield `sentin8:ai:documents:write` |
 | `/v1/documents/{id}` | DELETE | Shield `sentin8:ai:documents:write` |
 

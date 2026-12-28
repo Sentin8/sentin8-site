@@ -66,6 +66,9 @@ it. The business value it delivers:
 
 ## 3. Business Capabilities
 
+Browser clients can access the client-independent command center through BFF
+with the same tenant-bound authorization and audit behavior as the CLI.
+
 ### 3.1 Sign-in & Session Lifecycle
 
 | Capability | Business rule |

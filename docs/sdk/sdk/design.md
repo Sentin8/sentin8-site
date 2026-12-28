@@ -158,7 +158,55 @@ sequenceDiagram
     SH-->>REQ: Permit / Deny
 ```
 
-### 2.3 Component view - shield after the change
+### 2.3 Service discovery refresh model
+
+```mermaid
+flowchart TD
+    W[Wake event] --> N{pub/sub notification?}
+    N -->|service type| T[refresh_one: one HGETALL]
+    N -->|alert| F[refresh: full registry scan]
+    N -->|timer only| D{safety deadline due?}
+    D -->|no| I[No registry request]
+    D -->|yes| F
+```
+
+The `service-discovery` task wakes every 500 ms only to receive or coalesce
+`captain:changed` notifications. A timer wake is not a registry change and
+must not issue a scan. A named notification refreshes that service type with
+one HGETALL; an `alert` notification and the 15-second safety deadline force
+a full scan. This keeps the idle path asleep between actual
+notifications while preserving the guaranteed refresh required by registry
+freshness.
+
+### 2.4 Workload and exposure registry refresh ownership
+
+```mermaid
+sequenceDiagram
+    participant R as Registry refresh loop
+    participant C as Reused GlideClient
+    participant V as Valkey
+    R->>C: HGETALL at boot
+    V-->>R: snapshot
+    loop every refresh interval
+        R->>C: HGETALL
+        alt read succeeds
+            V-->>R: snapshot
+            R->>R: replace cache; retain client
+        else read fails
+            R->>R: retain last cache; drop client
+            Note over R: reconnect on the next interval only
+        end
+    end
+```
+
+`WorkloadMap` and `ExposureMap` each own one command-mode GLIDE client for
+the lifetime of the refresh loop. The 30-second refresh reuses the client;
+only a failed read invalidates it and permits one reconnect on the next tick.
+Successful reads keep the client and atomically replace the in-memory cache.
+Failed reads never empty the snapshot, so workload authorization and
+certificate exposure remain fail-closed from the last known state.
+
+### 2.5 Component view - shield after the change
 
 ```mermaid
 graph TD

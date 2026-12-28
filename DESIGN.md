@@ -66,7 +66,7 @@ graph TD
 
 | Field | Role |
 |---|---|
-| `units[18]` | platform services: `slug` (route id), `name`, `repo`, `org`, `summary`, `scopes` |
+| `units[]` | platform services: `slug` (route id), `name`, `repo`, `org`, `summary`, `scopes` |
 | `starters[2]` | cli + captain |
 | `apps[2]` | dash, auth-ui |
 | `sdks[2]` | rust (`sentin8-sdk`), flutter (`sentin8-flutter`) |

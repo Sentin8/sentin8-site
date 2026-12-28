@@ -325,6 +325,7 @@ erDiagram
         string tls_client_auth_subject_dn "RFC 8705 §2"
         string self_signed_tls_client_auth_thumbprint "RFC 8705 §2.3"
         bool consent_required
+        bool allow_signup "mirrors the instance's signup policy"
         bool dpop_exempt
     }
     MFA_FACTORS {
@@ -445,6 +446,30 @@ session). On token issuance both keys are deleted (single-use).
 
 ## 4. API Surface
 
+### Sign-up policy (per client, not global)
+
+Whether a user may self-register is a property of the APP they are signing
+up for, not of the Auth server. An employee app (a staff console, a teller
+terminal) has its people provisioned by the organisation and granted the
+instance role - it has no self-service door. That policy is the instance's
+`allow_signup` (`sys.app_instances`, Sentin8:App's record), mirrored onto
+the OAuth client at DCR (`RegisterRequest.allow_signup`, echoed by
+`GET /v1/auth/client/display` and updated through
+`POST /v1/admin/provision/client_signup`).
+
+Three surfaces enforce it, so a hidden link is never the only guard:
+
+1. `GET /oauth/authorize` with `screen_hint=signup` against a client whose
+   `allow_signup` is false answers `403` with the terminal error page - the
+   hosted sign-up page is never reached.
+2. `POST /v1/sign-up` carrying that client's `client_id` answers `403`: a
+   direct POST cannot bypass the hidden link.
+3. The hosted UI (`sentin8-auth-ui`) renders no Sign up link and no sign-up
+   form when the client's display metadata says `allow_signup = false`.
+
+Absent metadata (unknown client, a client-less platform sign-in) defaults to
+true - the policy can only close a door the instance explicitly shut.
+
 The complete route inventory with per-family spec anchors lives in §10.
 In brief:
 
@@ -547,6 +572,14 @@ sequenceDiagram
   Reading `sys.branding` is declared in auth's self-registration
   (`cross_schema_grants: sys.branding SELECT`), never a blanket schema
   grant (architecture-principles §6.6).
+- **Tenant resolution is context-first**: `resolve_tenant_from_headers`
+  resolves `org_id` from the TLS `x-sentin8-env-id` through one
+  transaction that sets the tenant context for that env on the same
+  connection (`resolve_org_id_for_env`). `sys.environments` is FORCE-RLS'd,
+  so a bare-pool SELECT sees no row and would fall back to the SYSTEM org,
+  driving the merge to query `sys.branding` under the wrong org and return
+  empty branding for a tenant that has rows. The same context-first lookup
+  serves the CIBA, security-profile and delegated-token org resolutions.
 - **App scope validation**: the `client_id` query parameter is only
   honored when the client exists in the calling tenant (`auth.oauth_clients`
   row with `env_id` = the resolved env). An unknown or foreign client
@@ -1206,6 +1239,24 @@ recommended fields (advertised only when actually supported):
   plus `urn:openid:params:grant-type:ciba` in `grant_types_supported`
 - OAuth 2.1 posture: `code_challenge_methods_supported` is `S256`
   only; PKCE stays mandatory for public clients (RFC 8252 §8.1).
+
+### Revocation on a public client
+
+`POST /oauth/revoke` accepts a PUBLIC client (auth method `none`) that
+names its `client_id` - the same rule `/oauth/token` and `/oauth/par`
+apply. Every DCR-registered app-instance client is public, and its
+`client_id` IS its credential: without this the BFF's sign-out revoke
+answered `401 invalid_client`, the Auth session behind the browser's
+`__session` cookie survived sign-out, and the next `/oauth/authorize`
+silently re-issued a code from the stale cookie (the user appeared to
+stay signed in without a sign-in page).
+
+Revoking a refresh token ends the OP session: the `sessions` row for
+that user in the token's env is flipped to `revoked` (FORCE-RLS - the
+UPDATE runs under the token's own tenant context on the same connection),
+and `sentin8:auth:session:revoked` rides the same transaction so the BFF
+session-reaper kills cached sessions. `POST /oauth/introspect` remains
+confidential-only (RFC 7662).
 
 ### 9a.5 Certification runbook (per profile)
 
@@ -3904,7 +3955,7 @@ link resolves in §12.
 |---|---|---|
 | Key families | `["MLDSA65","RS256","ES256"]`; signing = ML-DSA-65 (PQ `exclusive` default) or RS256 (`classical`); ES256 verification-only | RFC 7518, ML-DSA (COSE/JOSE drafts) |
 | Rotation | insert-new-key overlap; daily timer 30-day staleness gate + cron proxy-back `force` bypass | RFC 7517 (all keys in the set during overlap) |
-| At-rest encryption | AES-256-GCM under the platform master key; wrong key refuses boot | secret-references-only rule |
+| At-rest encryption | AES-256-GCM under the platform master key; wrong key refuses boot; secrets (MFA TOTP, webhook signing secrets, enterprise connection client secrets) are envelope-only - no XOR fallback and no dev-insecure key, a missing master key is an error | secret-references-only rule |
 | Per-tenant publication | JWKS endpoint is env-FAMILY filtered via the resolved security profile | OIDC Core §3.1.3.7 |
 | Proof types | ES256 JWS for wallet proofs (raw r‖s), RS256 for client assertions, PS256 (RSASSA-PSS) supported verify side | RFC 7515, RFC 7518 §3.5, RFC 7638 |
 

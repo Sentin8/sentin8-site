@@ -59,6 +59,9 @@ custom_edit_url: https://github.com/Sentin8/sentin8-dash/edit/main/BUSINESS.md
 
 ## 3. Business Capabilities
 
+Dash can present the same tenant command center used by the CLI through BFF.
+The backend state and authority remain in Sentin8:Command and owner services.
+
 | Area | Capability | Business rule |
 |---|---|---|
 | Onboarding | Guided first-run | A user with no organizations is routed directly to org creation; one org goes straight in; several get a picker. |

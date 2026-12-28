@@ -50,6 +50,7 @@ value it delivers:
 |---|---|
 | Prompt registry | Versioned, immutable prompts (create, list, get, retire); named-latest resolution; platform-origin vs tenant-origin separation |
 | Inference primitives | Completion, chat (buffered), chat streaming (SSE/ndjson), embeddings - routed over a pluggable provider layer |
+| Vision input | Image content parts on a chat user message (jpeg/png/webp, <= 4 images, <= 4 MiB each); a model reads images only when the tenant's provider catalog declares it vision-capable; gated on `sentin8:ai:vision:write`; bytes are never persisted, cached in plain text, traced or logged |
 | Provider routing | OpenAI, Anthropic, Ollama Cloud/Hosted, and the in-fleet Sentin8:Infer runtime; primary→fallback chains per prompt; per-tenant provider configuration that takes effect immediately |
 | Provider credentials | Stored as a **reference** in the tenant secret store and resolved per use under the service's own identity - no key material in the database, in configuration files, or in logs. A tenant onboards a model by writing one secret and one `ai.providers` row. One platform-wide row is the fallback for every tenant that has not registered its own |
 | Hybrid retrieval | Document ingest (chunk→embed→store), hybrid search (pgvector cosine ∪ keyword index), optional reranker, permission-filtered results |
@@ -79,8 +80,13 @@ value it delivers:
 
 ### What the service does NOT own (business boundary)
 
+Sentin8:AI may provide structured draft inference to Sentin8:Command, but it
+does not own command-center conversations, blueprints, plans, approvals, or
+apply state.
+
 | Out of scope | Owner |
 |---|---|
+| Tenant environment command center | Sentin8:Command |
 | Model credentials | Stored as secret **references** resolved at call time (Sentin8:Secrets / env backend) - material never lands in application tables |
 | Long-running tool side effects | Sentin8:Flow (`flow_workflow` tools) and Sentin8:Func (`func_module` tools); AI dispatches, the owner executes |
 | Conversation state inside a sandbox or workflow | AI holds the transcript; modules and workflows address a conversation by id |
@@ -93,6 +99,10 @@ value it delivers:
 | In-fleet model execution | Sentin8:Infer (AI owns the policy plane - routing, budgets, moderation, traces - and treats the runtime as a provider; weight enrollment, activation, and generation belong to the runtime) |
 
 ## 3. Business Capabilities
+
+| Capability | Business rule |
+|---|---|
+| Tenant command-center chat | Preserve the selected target and accepted blueprint across turns and clients. A stale revision or target change is rejected without losing accepted state. Chat cannot approve or apply an environment change. |
 
 ### 3.1 Prompt Registry
 
@@ -110,6 +120,7 @@ value it delivers:
 |---|---|
 | Completion / chat | `POST /v1/completions`, `POST /v1/chat` - Shield-gated; `target_env_id` REQUIRED (400 if missing - no silent cross-tenant fallback) |
 | Streaming chat | `POST /v1/chat/stream` (ndjson/SSE) - accumulated buffer moderated per delta; mid-stream violation aborts with an error frame |
+| Vision input | `POST /v1/chat` / `/v1/chat/stream` user message may carry base64 `images[]` (jpeg/png/webp, <= 4 per message, <= 4 MiB each); requires a model the provider's `models` catalog declares `{"name": ..., "vision": true}` and the `sentin8:ai:vision:write` scope; an undeclared model refuses with 422 naming the model |
 | Idempotency | `Idempotency-Key` honored on completion/chat; a completed response replays for a seen key (24h TTL) |
 | Provider routing | Primary→fallback chain per prompt; transient errors (429/5xx/timeout) retry with backoff (max 2) then fall over; terminal errors (4xx/auth/schema) fail fast with 422 |
 | Exact-match cache | Deterministic prompts hit a Valkey cache before any provider call; every inference journalled with `cache: "hit"\|"miss"` so provenance is auditable |

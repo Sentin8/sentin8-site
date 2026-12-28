@@ -88,9 +88,9 @@ can never spoof tenant identity. The L4 path never decrypts anything.
 |---|---|
 | `server.rs` | Dual-mode accept loop (`tokio::select!` + shutdown signal), mgmt router, L7 state build, `connect_with_failover`, connection counter flush. |
 | `sni.rs` | Non-destructive `TcpStream::peek` of the ClientHello (record `0x16`, handshake `0x01`, ext `0x0000`). |
-| `domain_resolver.rs` | Hostname → `DomainMapping` deduction (org suffix match, `ops` platform rules, `bff` label rules) from sys tables; MemBus subscription + 30s safety poll; seed 10×3s. |
+| `domain_resolver.rs` | Hostname → `DomainMapping`: platform plane static, app instances via the Sys owner API, fleet-domain tenant shape gated by `is_fleet_hostname` (invariant 8); MemBus subscription + 30s safety poll; seed 10×3s. |
 | `backend_registry.rs` | Per-service instance lists from `captain:svc:*` (only `status == Active` + `last_health_check < 30s`); `captain:changed` pub/sub + debounce + 30s poll; round-robin with suspect skip (TTL 30s). |
-| `tls_proxy.rs` | L7 bridging: HTTP parse (64KB header cap), ACME challenge bypass, policy, header injection, upstream forward, response pipe; `L7ConnectionGauge` in-flight counter (drain signal, §5). |
+| `tls_proxy.rs` | L7 bridging: SNI peek + ownership gate before TLS (invariant 9), HTTP parse (64KB header cap), Host/SNI agreement, ACME challenge bypass, policy, header injection, upstream forward, response pipe; `L7ConnectionGauge` in-flight counter (drain signal, §5). |
 | `tls_acceptor.rs` | Edge TLS acceptor (Graviola PQ provider, platform cert resolver, no client auth). |
 | `header_injector.rs` | Strip client `X-Sentin8-*` (11 headers) → inject `env-id`, `app-id`, `service`, `hostname`, `correlation-id`, `caller-service: proxy`. |
 | `policy_engine.rs` | WAF (SQLi/XSS/path-traversal), per-IP token-bucket rate limit, header-count cap. |
@@ -141,16 +141,23 @@ sequenceDiagram
     participant B as Backend service
 
     C->>P: TCP connect :443 (TLS ClientHello)
-    P->>T: accept + resolve cert by SNI
-    alt handshake fails
-        P-->>C: close (handshake error metric)
+    P->>P: peek SNI (non-destructive)
+    P->>P: resolve_for_routing(sni)
+    alt no mapping (foreign / unknown SNI)
+        P-->>C: close + info log peer (handshake error metric)
+    else mapped
+        P->>T: accept + resolve cert by SNI
+        alt handshake fails
+            P-->>C: close + info log peer (handshake error metric)
+        end
     end
     C->>P: HTTP request
     P->>P: parse (400 on bad, missing Host)
+    P->>P: Host must match SNI (else 421)
     alt /.well-known/acme-challenge/*
         P->>B: forward raw (no policy, no headers)
     else normal request
-        P->>P: mapping lookup (miss → 421)
+        P->>P: mapping = the SNI-approved mapping
         P->>PE: evaluate (WAF/rate/headers)
         alt blocked
             P-->>C: 429 / 403 / 431
@@ -404,19 +411,30 @@ graph LR
 7. The data plane performs no authorization (transport, not policy);
    Shield gates the management API only.
 8. Fail-closed tenant resolution - an unresolvable hostname is rejected,
-   never defaulted to a system mapping. **And one domain per fleet: the
-   tenant-shape path must reject a hostname outside `SENTIN8_DOMAIN`
-   before it attempts any suffix split.** Today only the
-   static platform path (`{label}.ops.sys.{domain}`) compares against the
-   configured root; the tenant fallback accepts any
-   `{service}.{env}.{org_domain}` whose service label resolves, so a
-   stale SNI from an earlier campaign keeps being served after a domain
-   change. The rule matches acme (which signs only the configured root)
-   and `sentin8-tls` (whose resolver is suffix-exact).
-9. `internal_port` is config-only today (no second listener bound);
+   never defaulted to a system mapping. **And one domain per fleet
+   (invariant 8): the tenant-shape path rejects a hostname outside the
+   configured `SENTIN8_DOMAIN` root (or a built-in local form) before any
+   suffix split.** `is_fleet_hostname` runs immediately after the static
+   platform branch, so the `{service}.{env}.{org_domain}` fallback can no
+   longer absorb an arbitrary suffix and a stale SNI from an earlier
+   campaign is refused. The rule matches acme (which signs only the
+   configured root) and `sentin8-tls` (whose resolver is suffix-exact). A
+   custom org domain stays routable through the Sys owner API, whose
+   answer carries the service and is used directly rather than re-split.
+9. **Only a fleet hostname mints at the edge.** The L7 handler
+   peeks the SNI before terminating TLS and refuses a name that does not
+   resolve to a mapping - no handshake, no cert resolution, no Acme round
+   trip - logging the peer address at `info`. The session's mapping is
+   fixed by that SNI: a `Host` header that does not match it is refused
+   with 421, so policy evaluation and header injection never see a host
+   the gate did not approve. `sentin8-tls` enforces the same ownership on
+   the on-demand mint at every backend (tls README §5). Owner-API misses
+   are negatively cached (30s, bounded map) so a client-controlled SNI
+   stream cannot amplify into Sys.
+10. `internal_port` is config-only today (no second listener bound);
    internal traffic is detected by source IP on the single listener.
-10. No `unsafe` code; SNI peek is non-destructive (`TcpStream::peek`).
-11. **An installed app instance owns its address ahead of a service
+11. No `unsafe` code; SNI peek is non-destructive (`TcpStream::peek`).
+12. **An installed app instance owns its address ahead of a service
     label.** Resolution order on the live SNI path is: platform plane
     (static) → a cached app-instance row → the Sys owner API → the
     `{label}.{env}.{org_domain}` tenant shape. A hostname the owner API
@@ -465,6 +483,12 @@ graph TD
 - The pure in-process components (SNI record parsing, registry pick/failover
   with an injected Valkey double, resolver deduction) gain `#[cfg(test)]`
   suites; the accept loop's end-to-end behavior belongs to lifecycle e2e.
+- The SNI ownership gate (invariant 9) resolves every external SNI before
+  the handshake, and a custom org domain can only be confirmed by the Sys
+  owner API, so a scanner spraying UNIQUE foreign names costs one owner-API
+  call per name (the same shape the L4 path already had). A miss is now
+  negatively cached for 30s (bounded map), which absorbs repeats; a
+  per-source rate limit in front of the resolver is deferred.
 
 ---
 

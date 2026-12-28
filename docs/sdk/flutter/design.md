@@ -38,7 +38,7 @@ graph TD
 | Module | Role |
 |---|---|
 | `theme/` | The design system implementation: grid, panels, accent, typography, accessibility floor. Tenant branding (`sentin8_sys_branding`) overrides at load: org base → env override, non-empty wins. |
-| `shell/` | Boot sequence, navigation shell, session bootstrap - apps start from here. |
+| `shell/` | Boot sequence, navigation shell, session bootstrap - apps start from here. `SidebarBrand` renders the sidebar brand header: the tenant's logo (`AppRuntimeContext.brandLogoUrl`) beside the APP's own product name (`appName`), never the tenant's display name; `UserMenu` shrinks to avatar plus sign-out on the collapsed rail. |
 | `bff/` | `Bff8ApiClient`: the token-holding client; all traffic → `Bff8ApiClient → Sentin8:BFF /proxy/{service}/…`. The standalone direct-HTTP SDK pattern is deprecated. |
 | `widgets/` | Shared components; Material Icons by code point (hex strings), not names. |
 | conditional imports | `*.web.dart` / `*.io.dart` pairs - native-only features (e.g. platform channels) never compile into the web build and vice versa. |
@@ -70,8 +70,15 @@ material server-side; the package's client carries only the session.
 2. **No direct backend calls from apps** - every request exits through
    `Bff8ApiClient`; a direct-HTTP import is a defect.
 3. **Design system by construction** - off-grid/off-palette styling
-   fails review, not just taste.
-4. **Web builds stay web-safe** - native-only code hides behind
+   fails review, not just taste. **Tenant primary is verbatim**: the theme
+   pins `colorScheme.primary` to the declared `primary_color` (a
+   `ColorScheme.fromSeed` tonal primary, e.g. `#D4A63A` gold coming out as
+   `#785A0B`, is NOT the tenant palette), and shell widgets read
+   `Theme.of(context).colorScheme.primary` instead of a hardcoded palette
+   constant, so every surface follows the tenant brand.   **The sidebar brand is tenant logo plus app name**: the logo comes from
+   the runtime context's merged branding (`brandLogoUrl`: icon mark, else full
+   logo), the name is the app's own `appName` (never `displayName`, which is
+   the tenant's); collapsed, the rail shows the logo only.4. **Web builds stay web-safe** - native-only code hides behind
    conditional imports.
 5. **Icons are code points** - Material Icons hex strings, never
    font-name lookups.

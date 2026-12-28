@@ -49,6 +49,7 @@ The commercial drivers:
 | Guaranteed attempt | Every offline delivery is recorded and retried on a bounded curve until it succeeds, is permanently rejected, or reaches the dead-letter queue | Operators |
 | Tenant isolation | One tenant's devices and deliveries are invisible to another, enforced independently of application logic | All tenants |
 | Provider optionality | A tenant can operate entirely without a third-party provider, on the live stream plus backlog replay | Regulated tenants |
+| Provider selection | Each environment chooses its device-push providers (APNs for iOS, FCM for Android) and supplies the non-secret configuration plus a credential reference; no provider endpoint is hardcoded | Tenant administrators |
 | Delivery visibility | An administrator can inspect recent deliveries and their outcomes for their own environment | Tenant administrators |
 | Device revocation | A user revokes a device registration, and delivery to it stops | Mobile clients, administrators |
 | Fleet identity | The service reports its own version and build on every health check, so the operator sees exactly which binary is running and can drain it before a downgrade-free upgrade | Platform operators |
@@ -76,6 +77,7 @@ The commercial drivers:
 | Predictable expiry | A registration expires after the configured lifetime (default 90 days), refreshed on each registration |
 | Provider is optional | A device that only ever uses the live stream registers no provider and no token reference |
 | Credential by reference | The registration stores a reference into Sentin8:Secrets, never the provider token |
+| Provider configuration | The environment sets its provider's non-secret config (APNs host + topic, FCM project) and credential reference; a plaintext credential or unknown provider is refused at write time |
 
 ### 3.2 Delivery
 

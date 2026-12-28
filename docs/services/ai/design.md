@@ -11,11 +11,11 @@ custom_edit_url: https://github.com/Sentin8/sentin8-ai/edit/main/DESIGN.md
 
 Sentin8:AI owns the platform's AI plane: prompt assets (versioned,
 immutable), provider routing (openai / anthropic / ollama / infer adapters
-with normalised tool-call support), synchronous inference (buffered +
-streamed), **multi-turn agent conversations with a bounded tool-calling
-loop**, vector + keyword retrieval, async AI jobs (embeddings, summaries,
-classifications, document pipelines), budgets, evaluations, output
-filters, traces/costs, and its dead-letter queue.
+with normalised tool-call support and a tenant-declared vision capability),
+synchronous inference (buffered + streamed), **multi-turn agent conversations
+with a bounded tool-calling loop**, vector + keyword retrieval, async AI jobs
+(embeddings, summaries, classifications, document pipelines), budgets,
+evaluations, output filters, traces/costs, and its dead-letter queue.
 
 - **Owns** (schema `ai`, database `sentin8`): `prompts`, `providers`,
   `embeddings`, `traces`, `embedding_registry`, `dlq`, `budgets`,
@@ -271,6 +271,7 @@ erDiagram
     PROVIDERS {
         string provider "openai|anthropic|ollama|infer"
         string credential_ref "secret reference ONLY"
+        jsonb models "catalog: strings + {name, vision}"
         string status
     }
     AGENTS {
@@ -596,6 +597,12 @@ by retention.
 
 ## 4. API Surface
 
+### Command-center inference boundary
+
+Sentin8:Command owns tenant conversations, accepted blueprints, plans, decisions,
+and apply state. It may call an AI inference operation with a sanitized,
+redacted projection and require structured output, but AI does not store the
+command-center transcript or grant any permission to plan, approve, or apply.
 ### 4.1 Endpoint groups
 
 Groups (every route: bearer verify → Shield `require_policy`, target env
@@ -604,7 +611,7 @@ required for data surfaces, no in-handler scope checks):
 | Group | Endpoints | Gate action | Events |
 |-------|-----------|-------------|--------|
 | prompts | `POST/GET /v1/prompts`, `DELETE /v1/prompts/{name}/{version}` | `ai:prompt:write` / `ai:prompt:read` | `sentin8:ai:prompt:updated` |
-| inference | `POST /v1/chat`, `/v1/completions`, `/v1/chat/stream` (ndjson) | `ai:chat:write` / `ai:completion:write` | trace rows + Stat |
+| inference | `POST /v1/chat`, `/v1/completions`, `/v1/chat/stream` (ndjson) | `ai:chat:write` / `ai:completion:write`; an image-bearing request also evaluates `ai:vision:write` | trace rows + Stat |
 | vectors | `POST /v1/embeddings`, `POST /v1/retrieval`, `/v1/documents/ingest`, `GET/PUT /v1/registry` | `ai:embedding:write` / `ai:retrieval:read` | `sentin8:ai:document:ready` |
 | ops | `/v1/budgets/{feature}`, `/v1/dlq[/replay]`, `/v1/evaluations/run`, `/v1/costs`, `/v1/traces` | prompt scopes | `sentin8:ai:{job_type}:job` (replay) |
 | conversations | `POST/GET /v1/conversations`, `GET /v1/conversations/{id}`, `PUT /v1/conversations/{id}`, `GET /v1/conversations/{id}/messages?after_seq=` | `ai:conversation:read` / `ai:conversation:write` | `sentin8:ai:conversation:created`, `:archived` |
@@ -803,7 +810,10 @@ flowchart LR
     INVALIDATE --> R
 ```
 
-- A tenant registering `ai.providers` takes effect on the next request.
+- A tenant registering `ai.providers` takes effect on the next request. The
+  route carries the provider's `models` catalog (the tenant's declared model
+  names, with `{"name": ..., "vision": true}` marking a vision-capable model -
+  §4.15), so the capability is resolved on the same row as the route.
   `put_provider`/`delete_provider` write an outbox row
   (`sentin8:ai:provider:updated`) in the same transaction and invalidate the
   local entry, so the change is immediate on the writing instance and
@@ -1307,7 +1317,8 @@ object; the agent plane leaves it empty.
 - **Unsupported inputs fail loudly.** Built-in tools (web search, file search,
   computer use), image and file content parts, and `json_schema` output format
   are refused with the reason rather than silently reinterpreted. This surface
-  serves text; a caller that wants vision uses `/v1/chat` with a vision route.
+  serves text; a caller that wants vision sends the image as a user-message
+  part on `POST /v1/chat` (§4.15).
 - **The chain walk is depth-bounded.** `previous_response_id` replay stops at
   32 turns, so a corrupted or cyclic chain cannot become an unbounded read.
 - **Both planes' ids are accepted.** `/v1/conversations` has always returned a
@@ -1378,6 +1389,73 @@ Three properties are deliberate:
 The runtime speaks the OpenAI SSE surface, so its deltas are forwarded as
 produced rather than synthesized from one buffered answer - a "stream" that
 arrives all at once is not streaming.
+
+### 4.15 Vision input (image content parts)
+
+A `/v1/chat` or `/v1/chat/stream` user message may carry image content
+parts: the message's `content` is the instruction text, and each image is
+`{"media_type": "image/jpeg" | "image/png" | "image/webp", "data_base64":
+"..."}` in the message's `images` array. The normalized envelope (`ChatMessage`)
+is shared by every surface, so the same image part works for OpenAI-family
+providers (`image_url` with a `data:` URI), Anthropic (`image` block with a
+`base64` source), the in-fleet runtime (OpenAI-compatible), and the shared
+`ai-client` SDK (`ImagePart`).
+
+The rules are:
+
+- **Images ride a user message only** - a system prompt or a tool result is
+  not an image carrier (422). At most four images per message, each media type
+  in the allowed set, each payload valid base64 no larger than 4 MiB.
+- **The capability is tenant data.** `ai.providers.models` is the operator's
+  catalog. A string entry is a text model; an object entry may declare
+  `{"name": "...", "vision": true}`. An image request to a model whose
+  provider row does not declare it vision-capable is a 422 naming the model,
+  never a silent text-only call that drops the image. There is no platform
+  default model: the operator declares which enrolled model reads images.
+- **A separate action, the same Shield gate.** An image-bearing request
+  evaluates BOTH the chat/completion action and `sentin8:ai:vision:write`
+  through Shield. A caller holding only `chat:write` cannot spend provider
+  tokens on an image; there is no manual scope check beside the gate.
+- **Image bytes never leave the request.** The body cap on the two chat routes
+  is raised to `VISION_BODY_LIMIT_BYTES` (24 MiB) to admit real captures; every
+  other route keeps the default. `ImagePart::data_base64` is skipped on
+  serialisation, so a debug log or replay cannot carry bytes; traces carry
+  token counts and the text-only prompt hash, never the image; the exact-match
+  cache key includes a digest of the image bytes so two captures with the same
+  prompt never replay the first one's answer.
+- **Input moderation still runs** on the text parts before the provider call;
+  output moderation, budget gating, output-schema validation, idempotency and
+  tracing are unchanged - vision is the same pipeline with image parts on the
+  message.
+
+```mermaid
+flowchart LR
+    REQ["POST /v1/chat<br/>{content, images[]}"] --> CHAT["Shield: chat:write"]
+    CHAT --> VAL["vision::validate_images<br/>base64 · media type · size · role"]
+    VAL --> VIS["images present?<br/>Shield: vision:write"]
+    VIS -->|yes| CAP{"provider models<br/>declares model vision?"}
+    CAP -->|no| R422["422 naming the model<br/>+ the catalog entry to add"]
+    CAP -->|yes| CACHE["cache key includes<br/>image-byte digest"]
+    VIS -->|no| CACHE
+    CACHE --> ROUTER["provider router<br/>OpenAI image_url / Anthropic image block"]
+    ROUTER --> OUT["trace: token counts + text-only prompt hash<br/>(never the bytes)"]
+```
+
+**Why the capability lives in the provider catalog and not in code.** Which
+enrolled model reads images is an operator's enrollment decision, the same
+shape as the provider's `region` (§4.9) and the agent policy's
+`allowed_models`: a vendor ships a new model or a deployment adds a
+vision-capable endpoint, and the tenant updates one row. A compiled-in list
+would turn every model change into a service release and would let a
+deployment that never enrolled a vision model accept image traffic it cannot
+serve.
+
+**Why the text projection still exists.** The audit prompt hash and the
+cache-key prefix stay text-only (they are what a human or a trace reader
+sees), while the cache key additionally carries the opaque byte digest. A
+digest is not reversible and is never logged; it only makes the cache key
+distinct for distinct captures. The two concerns - "what was asked" and "which
+bytes answered it" - are kept apart deliberately.
 
 ## 5. Cross-Cutting Concerns
 
@@ -1717,7 +1795,7 @@ symptom when missing.
    INSERT INTO ai.providers (provider, base_url, credential_ref, models, status, env_id)
    VALUES ('ollama', 'https://ollama.com',
            'file:///<tree>/.run/secrets/ai/ollama-cloud.key',
-           '["deepseek-v4.1-flash"]', 'active',
+           '["deepseek-v4.1-flash", {"name": "vision-model", "vision": true}]', 'active',
            '00000000-0000-0000-0000-000000000002')
    ON CONFLICT (env_id, provider) DO UPDATE
      SET base_url = EXCLUDED.base_url,
@@ -1725,6 +1803,11 @@ symptom when missing.
          models = EXCLUDED.models,
          status = 'active';
    ```
+
+   The catalog is a JSON array: a plain string is a text model; an object
+   entry with `"vision": true` declares the named wire model accepts image
+   content parts (§4.15). A model absent from the catalog - or present without
+   the flag - refuses an image request with a 422 naming the model.
 
    Routes resolve per request with a cache (`provider_routes::resolve`), and
    the platform env (`sys/ops`) is the fallback for every tenant, so this one

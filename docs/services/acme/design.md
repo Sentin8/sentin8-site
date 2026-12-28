@@ -347,7 +347,7 @@ divergence is structurally impossible.
 | `orders/{uuid}.json`, `orders/authz-{uuid}.json` | order/authz/challenge state | service-only |
 | `certificates/{cert-id}/cert.pem`, `key.pem`, `metadata.json` | leaf + key + metadata (`metadata.json` records `pq_mode` and `issuer` - the reuse-before-mint lookup filters on both) | keys 0600 |
 | `upstream/{env}/account.json` | upstream ACME account key + kid (ES256), one directory per issuer environment | 0600 |
-| `.run/bootstrap-enrollment.json.enc` (captain-owned) | sealed enrollment claim | AES-256-GCM sealed, 0600 |
+| `{run_dir}/bootstrap-enrollment.json.enc` (captain-owned) | sealed enrollment claim | AES-256-GCM sealed, 0600 |
 
 **CA families per mode**: the `classical` mode mints the ECDSA
 P-256 chain via `rcgen` (the exact chain dev runs today). The PQ families
@@ -515,6 +515,11 @@ the old SCRAM-tier distinction is retired with the passwords):
 | admin | `GET /v1/admin/ui/{page}`, `GET /v1/admin/{resource}`, `POST /v1/admin/certificates/{id}/revoke` | Shield | - |
 | health | `GET /v1/health` | none | - |
 
+The record identifiers that appear in paths (`order_id`, `authz_id`,
+`cert_id`, the admin revoke id) are validated against `[A-Za-z0-9_-]{1,64}`
+before any file access (`AcmeConfig::safe_order_path` / `safe_authz_path` /
+`safe_cert_dir`); a non-record identifier is a 404.
+
 **Event flow (local outbox → Bus → trigger):**
 
 ```mermaid
@@ -673,6 +678,19 @@ Rules:
   chains are disjoint.
 - **Internal orders** are signed directly by the Intermediate CA at
   finalize, after their HTTP-01 challenge short-circuits to `valid`.
+- **Fleet ownership of the name is a precondition.** A local
+  order is issued only for a name the fleet has CLAIMED: a hostname inside
+  the configured `SENTIN8_DOMAIN` root (which covers the platform plane
+  and every tenant/org/app hostname under it), a built-in local form
+  (`localhost`, `*.local`, RFC 1918), or one the Sys owner API
+  `GET /v1/resolve/hostname` answers for (a custom-domain org or app
+  instance). An undeclared arbitrary hostname (an external SNI like
+  `ramamo.com` that reached the resolver) is **rejected** with
+  `403 rejectedIdentifier` instead of being signed - the fleet CA must
+  never testify that it controls a domain it does not own. The ownership
+  answer rides the same Sys owner API the TLS resolver uses for host
+  context (presenting the `{service}-tls` certificate identity, no
+  database), cached in the map's TTL.
 - **External orders** relay to the upstream provider
   (`SENTIN8_ACME_UPSTREAM_DIRECTORY_URL`). When no upstream is
   configured, an external order is **rejected** - never silently
@@ -761,7 +779,22 @@ undeclared hostname never reaches a public CA.
 
 **Reader:** acme boots the map once (`boot_load`, TTL refresh loop) and
 the order path reads the in-memory snapshot - zero I/O per order, zero
-database.
+database. The boot path loads it **eagerly** (`ExposureMap::boot_load`
+before the listener arms): the previous `boot_load_empty`
+bootstrap made the first order after every restart classify every hostname
+as `internal` until the 30 s refresh landed - observed live as a platform-CA
+leaf minted for a hostname already declared `external`. An unreachable
+Valkey still fails open to the empty map (everything internal, the
+fail-safe direction), so boot never blocks on it.
+
+**Second reader - the TLS resolver.** `sentin8-tls` does not
+read this hash directly; it reads the hostname's class off the `Mapping`
+that its `HostContextResolver` already fetches from Sys
+(`GET /v1/resolve/hostname`), which answers `exposure` from its own
+boot-loaded copy of the same map. Both consumers therefore share one
+source of truth. The resolver serves a cached platform-CA leaf only while
+the declaration is `internal`, and never deletes the ineligible leaf - see
+`sentin8-sdk/tls/tls/README.md` §6.5.
 
 **Why not captain-propagate it as env?** A static env map
 (`SENTIN8_TLS_PLATFORM_LABELS` style) works for platform services, but
@@ -791,6 +824,21 @@ exposure mechanism off.
 | `true` **← the default** | any | platform CA only; upstream client not built |
 | `false` / unset | set | `external` entries relay upstream |
 | `false` / unset | empty | external orders **rejected**, never downgraded |
+
+**Ownership is the second gate on LOCAL issuance.** The
+exposure map answers "may this name be public"; it says nothing about
+whether the fleet owns the name at all. Without an ownership check, a TLS
+client presenting an arbitrary SNI made the resolver mint an order for
+that name, and the local order path short-circuited the challenge and
+signed a platform-CA leaf for a domain the fleet does not control - a
+certificate-misissuance surface that is only bounded by the ACME
+endpoint being reachable. The local `POST /acme/new-order` and
+`POST /acme/order/{id}/finalize` now require the name to be FLEET-OWNED
+(see §4.1): an unknown hostname is refused `403 rejectedIdentifier`.
+Ownership is resolved through Sys's `GET /v1/resolve/hostname` owner API
+(the same oracle the TLS host-context resolver uses), so a tenant env or
+app instance created after boot resolves on the next order and a
+subdomain change converges with the map's TTL rather than a static list.
 
 **The allowlist is deliberately absent.** An earlier revision of this
 document specified a tier-A hostname allowlist

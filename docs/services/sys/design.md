@@ -144,6 +144,12 @@ sequenceDiagram
 
 ## 3. Data Model
 
+`sys.environment_operation_contracts` stores one validated declaration per
+enrolled owner and operation. This deployment registry has no tenant business
+data and is separate from `sys.service_actions`. Enrollment atomically
+replaces only the declaring owner's set. A contract is not an authorization
+grant or an assertion that a particular environment supports an operation.
+
 ```mermaid
 erDiagram
     ORGANIZATIONS ||--o{ ENVIRONMENTS : "org_id"
@@ -308,7 +314,22 @@ flowchart LR
   the app row. Sentin8:Auth's `GET /v1/branding?client_id=…` performs the
   same org → env → app merge over its declared `sys.branding` SELECT
   grant, so the hosted sign-in surface needs exactly one round trip and
-  no sys call on the request path.
+  no sys call on the request path. Every scope read - the single-scope
+  `GET /v1/org/{org_id}/branding`, `GET /v1/env/{env_id}/branding`,
+  `GET /v1/env/{env_id}/applications/{app_id}/branding` and the merged
+  preview - runs inside a context-bearing transaction
+  (`read_branding_scope`): the `sys_branding_select` policy requires
+  `sentin8_context_initialized()`, so a bare-pool read is filtered to zero
+  rows and returns an all-null body for a row that exists.
+- **Write path context**: the outbox INSERT takes `env_id` from the
+  connection's tenant context (`env_id = sentin8_current_env_id()`), and
+  `audit_tx` ends with the context at `SYSTEM_ENV_ID`. `set_env_branding`
+  therefore re-set the context to the target env before its emit; the
+  same rule now lives in `emit_sentin8_sys_event_tx`, which sets the
+  context to the event's env on entry, so every handler that emits for a
+  non-system env is correct by construction (a mismatch aborted the
+  transaction, whose `COMMIT` rolled back silently while the handler
+  returned 200).
 - **Emitted events**: `sentin8:sys:branding:org:updated` /
   `:env:updated` / `:app:updated`. Consumers (Auth's TTL cache, App's
   runtime context) refresh from the signal; a missed signal degrades to the
@@ -354,6 +375,42 @@ stateDiagram-v2
 
 ## 4. API Surface
 
+### Environment operation contracts
+
+`GET /v1/environment-operation-contracts?env_id={uuid}` returns only enabled,
+caller-scoped owner declarations for Command planning. Enrollment-resolved
+preflight and read-back paths are included. The endpoint is read-only and does
+not authorize or dispatch an owner operation.
+
+### Environment operation discovery
+
+```mermaid
+sequenceDiagram
+  participant C as CLI
+  participant S as Sentin8:Sys
+  participant R as Sys registry
+  C->>S: GET /v1/environment-operations / bearer and env_id
+  alt Target or read permission denied
+    S-->>C: Reject without catalog data
+  else Target visible
+    S->>R: Read registrations and scoped service enablement
+    S-->>C: Resolved org_id and env_id with scoped operations
+  end
+```
+
+`GET /v1/environment-operations?env_id={uuid}` resolves the organization
+from the exact environment, requires a matching bearer environment claim and
+`sentin8:sys:read`, and reads registry and service state without changing either. Return
+only actions whose declared scope passes the caller's coarse scope filter.
+Action names are opaque enrollment keys, returned separately from their
+vertical and qualified service. Missing enablement is unknown.
+Owner-declared operations appear with their qualified `operation_id`,
+declared `exposure`, and `ai_draft_visible` flag when their contract admits
+environment targets. Legacy aliases have no operation ID and are discovery
+only. The catalog omits dispatch paths and contract schema bodies.
+Discovery does not evaluate owner authorization
+or expose registered routes as executable plans.
+
 | Family | Endpoints | Gate actions |
 |---|---|---|
 | **Lifecycle** | `POST/GET /v1/o`, `GET/PUT/DELETE /v1/org/{id}`, `POST /v1/org/{id}/archive`; `POST/GET /v1/e`, `GET/PUT/DELETE /v1/env/{env_id}`, `POST …/archive` | `sys:org:admin` / `sys:env:admin` / `sys:read` (+ `authorize_org`). |
@@ -362,7 +419,7 @@ stateDiagram-v2
 | **Memberships** | `GET/DELETE /v1/org/{org_id}/memberships` | `sys:read` / `sys:memberships:admin`. |
 | **Invitations** | list/create/accept/revoke under `/v1/org/{org_id}/invitations…` | `sys:memberships:admin`. |
 | **Branding** | org base, env override, app override (`/v1/env/{env_id}/applications/{app_id}/branding`), `/merged[?app_id=]` | `sys:read` / `sys:org:admin` / `sys:env:admin`. The app scope keys on the OAuth `client_id` that `sys.app_instances.oauth_client_id` records; Dash edits all three scopes through this API. |
-| **Resolver (BFF/TLS)** | `/v1/resolve/hostname`, `/v1/app-instance/scopes`, `/v1/app-instance/auth-mode`, `/v1/env/{id}/auth-domain`, `/v1/env/{id}/app-custom-domain`. An app instance resolves by its stored address OR by the address its org's current domain implies (`{app}.{env}.{org_domain}`, `default` addresses only); an `org` domain change reaches requesters before the stored row is repaired. | `sys:instances:read`. |
+| **Resolver (BFF/TLS)** | `/v1/resolve/hostname`, `/v1/app-instance/scopes`, `/v1/app-instance/auth-mode`, `/v1/env/{id}/auth-domain`, `/v1/env/{id}/app-custom-domain`. An app instance resolves by its stored address OR by the address its org's current domain implies (`{app}.{env}.{org_domain}`, `default` addresses only); an `org` domain change reaches requesters before the stored row is repaired. `resolve/hostname` also answers the hostname's declared certificate **exposure** (`internal`/`external`) from the boot-loaded `tls:exposure` map, so the TLS resolver gates a cached platform-CA leaf without a second lookup (sentin8-tls README §6.5). | `sys:instances:read`. |
 | **Bootstrap** | `GET /v1/bootstrap` | `sys:read`. |
 | **Catalog** | `GET /v1/scopes/catalog`, `GET /v1/verticals/services` | open / `sys:read`. |
 | **Audit** | `GET /v1/audit` (`audit:read`; non-admins forced to own env; keyset pagination `after_ts`/`after_id` over `limit`/`offset`), `POST /v1/audit` (`audit:write`, **M2M-only**; `service` = DCR client_id). |

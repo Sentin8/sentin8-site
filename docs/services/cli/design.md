@@ -55,6 +55,32 @@ graph TD
 
 ## 3. Data Model - what the CLI writes
 
+### Tenant environment blueprint input
+
+```mermaid
+graph LR
+  Input["JSON blueprint"] -->|"parse_json"| Parser["Envelope validation"]
+  Parser -->|"Supported version, target and qualified identifiers"| Blueprint["Validated in-memory blueprint"]
+  Parser -->|"Malformed or unsupported input"| Error["Validation error"]
+```
+
+`EnvironmentBlueprint::parse_json` validates the version, explicit target,
+service and operation identifiers, role keys, and rule declarations. It
+rejects unknown envelope fields and duplicate named entries. Service settings
+are opaque to envelope validation. Serialization keeps an omitted service flag
+absent; an explicit `false` survives round trips and `null` is rejected.
+This library API persists nothing, calls no
+owner, and cannot establish effective access or readiness.
+
+The library also compares explicit service flags with a caller-supplied snapshot
+for the exact blueprint target. It reports changed flags in service key order
+and rejects unknown current state. It cannot produce an executable plan or
+attest that the caller supplied fresh, owner-authorized state.
+
+The in-memory draft transition accepts a validated candidate at the expected
+revision and rejects target changes or omitted accepted declarations. This
+check has no storage, network, or authorization effects.
+
 The CLI owns **no tables of its own**; it is the provisioning WRITER for:
 
 | Target | Written by | Idempotency |
@@ -68,6 +94,20 @@ The CLI owns **no tables of its own**; it is the provisioning WRITER for:
 | Operator device tokens | local credential store (user-scoped) | rotate on refresh |
 
 ## 4. API/Command Surface
+
+Enrollment validates `x-sentin8-environment-operation` declarations before
+writing the declaring service's registry row. Validation checks ownership,
+declared scopes, reference resolution and required planning fields. The
+validated set replaces that owner's rows in `sys.environment_operation_contracts`
+on enrollment, including removal of declarations no longer present. Normal
+OpenAPI operations do not become command-center declarations automatically.
+
+`discover --env <uuid>` sends the signed-in bearer to
+`GET /v1/environment-operations` on the deployment-derived Sys host. The
+environment is mandatory; the command neither falls back to a default target
+nor reads registry tables. It checks that the JSON response identifies the
+requested environment before displaying it. The response carries no authority to
+dispatch an operation.
 
 ```mermaid
 graph LR
@@ -126,6 +166,29 @@ flowchart TD
   loop skips its own type, and the singleton placement gate refuses any
   second supervisor spawn.
 
+#### 4.1b Supervisor binary resolution
+
+`captain start` and `captain restart` spawn the supervisor from the group
+layout anchored at the CLI's own executable (`current_exe()`), never at the
+caller's working directory:
+
+```mermaid
+flowchart TD
+    EXE["current_exe()"] --> WALK["walk up parents"]
+    WALK -->|"dir holding sentin8-captain/target"| ROOT["group root"]
+    WALK -->|"none (installed binary)"| FALLBACK["fallback: ../ (cwd-relative)"]
+    ROOT --> PROF["sentin8-captain/target/<profile>/sentin8-captain<br/>(active profile first, then the other)"]
+    FALLBACK --> PROF
+```
+
+- **Why.** The CLI's only supervisor search is the sibling `sentin8-captain`
+  repo, which resolves correctly only when the CLI runs from `sentin8-cli/`
+  (what the group Makefiles do). Run from anywhere else, the cwd-relative
+  path is wrong.
+- **Restart pre-flight.** `captain restart` refuses before signalling when
+  the resolved replacement binary is missing, so a missing build can never
+  stop a running fleet without a successor.
+
 #### 4.2a The binary-path registration contract
 
 `vertical enroll` is the sole resolver and writer of where a service's
@@ -170,7 +233,7 @@ flowchart TD
 ```
 
 - **Why on the cold-boot path**: a reset (`dev-destroy.sh`) destroys the
-  database AND wipes `.run/secrets`; the identity rows that every cert-auth
+  database AND wipes `{state_dir}/secrets`; the identity rows that every cert-auth
   connection needs (`pg_ident.conf` `pgm` map, `auth.m2m_scope_grants`,
   Valkey ACL users) all live on the destroyed plane. Provisioning them
   inside the boot the operator already runs removes the entire
@@ -390,7 +453,7 @@ namespace.
   the bootstrap tier) keep theirs - the fill never clobbers an owned
   path.
 - **The dev reset force-recreates BOTH infra containers : ** the
-  reset recreates the whole `.run/secrets` tree (infra TLS material, CAs),
+  reset recreates the whole `{state_dir}/secrets` tree (infra TLS material, CAs),
   and Docker Desktop/WSL bind-mount hashes freeze at container-creation
   time - a container whose bind-mount source was replaced underneath it
   sees empty/stale mounts until recreated (observed: postgres initdb EPERM

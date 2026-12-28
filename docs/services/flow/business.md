@@ -81,7 +81,7 @@ The business value it delivers:
 | Capability | Business rule |
 |---|---|
 | Sequential loop | One engine task per run; steps run in order; every transition persisted in its own transaction before the next step |
-| Built-in executors | basic · http · http_async (park until callback) · manual decision (park for a human) · schedule (park until a time) · wait · initiate (spawn a child workflow inheriting correlation) · sequence (PG-sequence numbers) |
+| Built-in executors | basic · http · http_async (park until callback) · manual decision (park for a human) · schedule (park until a time) · wait · initiate (spawn a child workflow inheriting correlation) · sequence (per-env monotonic numbers) |
 | `on_error` policies | `fail` (workflow failed) / `continue` (next step) / `branch:<step>` (jump); unknown targets → failed - no silent skips |
 | Proxy-back | Domain steps call the owner's internal API with the DCR-issued cert-bound M2M token; `ProxyBackRequest.env_id` carries the tenant from the record |
 | Optimistic concurrency | `update_workflow` guarded by `WHERE state = $expected AND updated_at = $last_seen` - concurrent lifecycle verbs cannot clobber each other |

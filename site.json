@@ -17,7 +17,7 @@
       },
       {
         "title": "Data & events",
-        "items": ["db", "bus", "storage", "secrets", "post", "push", "sign"]
+        "items": ["db", "bus", "storage", "secrets", "keys", "post", "push", "sign"]
       },
       {
         "title": "Execution",
@@ -178,6 +178,19 @@
       "scopes": [
         "sentin8:sign:request:read",
         "sentin8:sign:request:write"
+      ]
+    },
+    {
+      "slug": "keys",
+      "kind": "service",
+      "name": "Sentin8:Keys",
+      "repo": "sentin8-keys",
+      "org": "Sentin8",
+      "summary": "Protocol signing-key boundary: per-tenant keys registered by role and label, ML-DSA-65 signatures over caller-supplied canonical bytes, sealed custody, immediate revocation.",
+      "scopes": [
+        "sentin8:keys:key:read",
+        "sentin8:keys:key:write",
+        "sentin8:keys:signature:write"
       ]
     },
     {

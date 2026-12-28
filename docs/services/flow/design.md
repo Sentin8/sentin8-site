@@ -16,10 +16,10 @@ scheduled workflows when Sentin8:Cron calls the internal run endpoint,
 and publishes lifecycle events through the DBX outbox path.
 
 - **Owns** (schema `flow`): `workflows` (definition + state + step
-  results + correlation), `outbox` (DBX producer table - the runtime
+  results + correlation), `sequences` (per-env monotonic counters taken by
+  `SequenceStep`), `outbox` (DBX producer table - the runtime
   event write goes here; the shell-spawned relay drains it to Bus),
-  `audit_journal`, and the PG sequences created by `SequenceStep`
-  (`sentin8_flow_seq_{key}`).
+  and `audit_journal`.
 - **Does NOT own**: the domain logic inside steps (proxy-back to owning
   services), schedule due-ness (driven externally by Sentin8:Cron), the
   WASM modules (Sentin8:Func executes them), event-triggered starts
@@ -446,9 +446,10 @@ graph LR
    repair truncates deliberately and records `workflow:repaired`.
 6. Branch targets must exist (`branch target not found` → Failed) - no
    silent skips; `next_step` from the step def or the result may jump.
-7. `SequenceStep` takes the PG sequence after tenant context -
-   sequence names are per-env keys but the sequences themselves are
-   schema-global (`sentin8_flow_seq_{key}`).
+7. `SequenceStep` allocates numbers from `flow.sequences` rows keyed by
+   `(env_id, key)` inside a tenant transaction: the key is a bind
+   parameter validated against `^[a-z0-9_]{1,64}$` at workflow creation
+   and at execution, and no SQL text is ever built from it.
 8. Waiting is durable: `scheduled_at` + the due index mean a parked
    workflow survives restarts and is resumed by Cron's run call.
 9. No `unsafe` code; proxy-back and HTTP steps ride the shared client

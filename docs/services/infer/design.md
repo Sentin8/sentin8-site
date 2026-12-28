@@ -88,6 +88,12 @@ graph TD
 
 ## 2. Runtime Architecture
 
+The shared workload and exposure registries use the `sdk-v1.0.13` client
+lifecycle: one certificate-presenting Valkey client is retained across the
+30-second TTL refreshes. A failed read drops the client and preserves the last
+snapshot; the next tick reconnects. Infer therefore performs no TLS client
+construction on successful idle refreshes.
+
 Boot order: connect pool (capped, `sentin8_config::pg_pool`) -> apply
 `sql/init.sql` -> boot-load the registry snapshot -> load the active
 generation + embedding models (weights resident for the process lifetime)

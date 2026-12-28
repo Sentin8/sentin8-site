@@ -75,6 +75,9 @@ rules. The business value it delivers:
 
 ## 3. Business Capabilities
 
+Captain can start and upgrade the separately enrolled Sentin8:Command service
+using the same catalog and rolling lifecycle as other platform services.
+
 ### 3.1 Supervision & Fleet Registry
 
 | Capability | Business rule |

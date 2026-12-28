@@ -15,6 +15,10 @@ custom_edit_url: https://github.com/Sentin8/sentin8-dash/edit/main/DESIGN.md
 
 ## 1. Scope & Context
 
+A future command-center UI calls `/proxy/command/v1/...` through BFF. It does
+not store drafts, approvals, or run state locally and does not call Command
+directly from the browser.
+
 **Owns (client responsibilities):**
 
 - The console shell: dynamic navigation, breadcrumbs, scope tabs, user menu,
