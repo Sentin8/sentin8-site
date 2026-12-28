@@ -476,6 +476,13 @@
       "kind": "vertical"
     },
     {
+      "slug": "chain8",
+      "name": "Chain8",
+      "accent": "#4F5BD5",
+      "summary": "Stablecoin settlement chain - a permissioned deterministic settlement rail for registered stablecoins: asset registry, issuance and redemption, per-asset reserve par test, regulatory surfaces.",
+      "kind": "vertical"
+    },
+    {
       "slug": "health8",
       "name": "Health8",
       "accent": "#5FA85F",

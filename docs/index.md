@@ -74,6 +74,7 @@ enrollment). A few that exist today:
 | Email8 | Email - MTA, store, access, webmail | [email8.dev](https://email8.dev) |
 | Wallet8 | Digital wallet - OID4VCI issuance, OID4VP presentation | [wallet8.dev](https://wallet8.dev) |
 | Health8 | Health (in design) | - |
+| Chain8 | Stablecoin settlement chain - asset-generic, per-asset reserves | [chain8.dev](https://chain8.dev) |
 
 ## Where to go next
 
