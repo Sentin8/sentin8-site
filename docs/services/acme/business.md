@@ -68,8 +68,8 @@ business value it delivers:
 | ACME accounts | RFC 8555 account creation with JWK; account key thumbprint binding (RFC 7638 §6.2 verification) |
 | New orders | Single-identifier orders; local vs external domain classification - mixed orders rejected |
 | Local domains | Signed directly by the Intermediate CA with HTTP-01 challenge short-circuited (the challenge target is the platform's own network) |
-| External domains | Relayed to the upstream public ACME provider only when proxy mode is enabled AND the name is declared `external` in the exposure map - everything else external is rejected; the browser edge pays for public trust, nothing else does (CERTTIER-1) |
-| Upstream rate protection | Every upstream order passes a three-window issuance budget - `3` per hostname per 24h, `30` per hour, `40` per week (`SENTIN8_ACME_BUDGET_*`) - deliberately below Let's Encrypt's own 50-per-registered-domain/week so renewals keep headroom; a `rateLimited` answer from the CA parks all ordering for its `Retry-After`. Counters persist in Valkey across restarts and degrade to a process-local window if Valkey is down (CERTBUDGET-1) |
+| External domains | Relayed to the upstream public ACME provider only when proxy mode is enabled AND the name is declared `external` in the exposure map - everything else external is rejected; the browser edge pays for public trust, nothing else does |
+| Upstream rate protection | Every upstream order passes a three-window issuance budget - `3` per hostname per 24h, `30` per hour, `40` per week (`SENTIN8_ACME_BUDGET_*`) - deliberately below Let's Encrypt's own 50-per-registered-domain/week so renewals keep headroom; a `rateLimited` answer from the CA parks all ordering for its `Retry-After`. Counters persist in Valkey across restarts and degrade to a process-local window if Valkey is down |
 | Challenges | HTTP-01 for plain hostnames; DNS-01 for wildcard identifiers (the `_acme-challenge` TXT record published/cleared through the operator's DNS provider profile); local short-circuit avoids pointless self-fetch |
 | Wildcard certificates | A `*.{zone}` order collapses a whole browser plane to ONE public-CA order - available only with the DNS provider profile configured (fail-closed reject otherwise) |
 | Finalize + download | Combined PEM (leaf + chain + key) for local issuance; cert-only for upstream (key never leaves the requester) |
@@ -128,8 +128,8 @@ failure is warn-and-drop (at-least-once is not required).
 10. A lost CA dir regenerates - previously issued leafs then fail validation until re-issued (fail-closed).
 11. Acme's database identity is its own declared service role - it never borrows another service's role or a shared dev role; a missing or mismatched credential aborts boot (fail fast) rather than degrading the certificate plane silently.
 12. **Mint overload is refused UP FRONT, deterministically, and audibly** - 503 + `Retry-After` at the queue cap, never an accepted-but-stalled mint; refusals are always warn-logged.
-13. **Public trust is earned by allowlist, never by fallthrough (CERTTIER-1)** - an external name relays to the public CA only when the operator declared it on the tier-A allowlist; every other external name is rejected regardless of proxy mode. The platform CA signs platform-tier names only; the upstream CA signs browser-edge names only.
-14. **A wildcard order requires DNS-01 (CERTWILD-1)** - the challenge kind is decided by the identifier's shape, never a knob; a wildcard order without the DNS provider profile configured is rejected fail-closed at order time, never relayed into a challenge it cannot win. The proof TXT record is cleared the moment the order resolves.
+13. **Public trust is earned by allowlist, never by fallthrough** - an external name relays to the public CA only when the operator declared it on the tier-A allowlist; every other external name is rejected regardless of proxy mode. The platform CA signs platform-tier names only; the upstream CA signs browser-edge names only.
+14. **A wildcard order requires DNS-01** - the challenge kind is decided by the identifier's shape, never a knob; a wildcard order without the DNS provider profile configured is rejected fail-closed at order time, never relayed into a challenge it cannot win. The proof TXT record is cleared the moment the order resolves.
 
 ## 6. Target-User Roles & Use Cases
 

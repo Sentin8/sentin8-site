@@ -294,7 +294,7 @@ flowchart LR
   drain polls this gauge (captain README §7): the drain ends when the gauge hits 0
   or the 30s cap hits. L4 passthrough connections are opaque TLS pipes
   and carry no gauge.
-- **Listener bind privilege (PORTBIND-1)**: the process runs as the
+- **Listener bind privilege**: the process runs as the
   unprivileged `sentin8` user yet holds `:443` and the optional `:80`
   challenge listener. The capability is granted to the fleet unit, not
   to this binary: `sentin8-captain.service` carries
@@ -406,7 +406,7 @@ graph LR
 8. Fail-closed tenant resolution - an unresolvable hostname is rejected,
    never defaulted to a system mapping. **And one domain per fleet: the
    tenant-shape path must reject a hostname outside `SENTIN8_DOMAIN`
-   before it attempts any suffix split (PXYSUFFIX-1).** Today only the
+   before it attempts any suffix split.** Today only the
    static platform path (`{label}.ops.sys.{domain}`) compares against the
    configured root; the tenant fallback accepts any
    `{service}.{env}.{org_domain}` whose service label resolves, so a

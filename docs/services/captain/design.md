@@ -486,7 +486,7 @@ restarts. The adoption composes with the boot reconcile (5.10.2 seam 2)
 and the last-resort respawner (5.10.3): all three now share the same
 adopt-first rule.
 
-### 5.10.3 Crash-loop give-up: alert + last-resort respawn (CAPT-ALERT-2)
+### 5.10.3 Crash-loop give-up: alert + last-resort respawn
 
 When self-heal exhausts `MAX_RESTARTS` (3), the give-up is a FIRST-CLASS
 operator event AND a self-recovery contract - never a permanent park:
@@ -498,7 +498,7 @@ operator event AND a self-recovery contract - never a permanent park:
    DELETED (port freed) - the monitor's `pid == 0` path never sees it
    again, so the last-resort respawner (below) is the ONLY mechanism
    that re-attempts.
-3. **Last-resort respawner (CAPT-ALERT-2)**: a background ticker wakes
+3. **Last-resort respawner**: a background ticker wakes
    every `last_resort_respawn_s` seconds (default 300, `0` disables -
    restoring the manual-intervention-parked semantics when explicitly
    requested) and, for EVERY alerted service with no live instance row,
@@ -540,7 +540,7 @@ adoption, tier gating, and the semaphore, which are boot-only concerns.
 live instance nor a pending re-attempt (while the respawner is enabled) -
 give-up means "slow, capped-pacing recovery", not "parked forever".
 
-### 5.10.4 TLS warm-up grace on probe failures (CAPT-PROBE-3)
+### 5.10.4 TLS warm-up grace on probe failures
 
 A freshly-spawned service binds its listener FIRST but accepts TLS
 handshakes only once its on-demand server cert has landed from acme.

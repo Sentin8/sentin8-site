@@ -1749,7 +1749,7 @@ credential. `secrets://` remains the production path (cert-bound
   rule (principles §4.7a) governs, not a per-endpoint choice.
 - Token-accurate streaming accounting adopts the approximation the
   normalization already performs (estimate from the terminal frame).
-- Embedding model versioning is live (AI-2): `ai.embeddings.model_version`
+- Embedding model versioning is live `ai.embeddings.model_version`
   stamps every write with the registry-active version (`ai_version_for`);
   the Cron `model_migration` sweep (`POST /v1/internal/schedules/run`)
   re-enqueues jobs for rows trailing the registry - the dual-read

@@ -131,7 +131,7 @@ generate) → trust-store install (OS + NSS, best-effort) → PG pool connect
 flush loop → outbox-relay spawn → `Sentin8Tls::builder().bootstrap_cert(...)`
 → `tls.serve`.
 
-**Offline CLI modes (CAMINT-1).** The same binary doubles as the
+**Offline CLI modes.** The same binary doubles as the
 operator's CA-plane mint CLI - two flags, both offline (no network, no
 database, no fleet interaction), both driven by the SAME engine the
 service boots (`offline_config()` pins the per-mode data dir exactly as
@@ -152,11 +152,11 @@ flowchart TD
   intermediate) per requested mode - default is the ACTIVE mode, and the
   full set (`classical,hybrid,exclusive`) pre-stages every family. Safe to
   name multiple modes because CA material is per-mode directory scoped
-  (PQCA-1): one mode's ensure never touches another's store.
+   one mode's ensure never touches another's store.
 - `--ensure-infra-tls` stays ACTIVE-MODE ONLY: the infra leafs are
   singletons at fixed paths (`{secrets}/infra-tls/*.crt`), so minting
   them for two families would overwrite each other; the material must
-  match the running posture. It is family-aware (PQCA-2): under
+  match the running posture. It is family-aware under
   `classical` the leafs mint through the ECDSA `CaHierarchy`, under
   `hybrid`/`exclusive` through the PQ `PqCaHierarchy` - the CA chain copy
   (`{secrets}/acme-ca/root-ca.crt` = root + intermediate) is republished
@@ -172,7 +172,7 @@ flowchart TD
   for both modes - no CLI override exists; the tree's `.env` is the single
   operator truth (the same rationale as the appliance hand-off contract).
 
-### 4.0b Platform CA trust install - all three families (CATRUST-1)
+### 4.0b Platform CA trust install - all three families
 
 `scripts/ca-trust.sh` publishes the platform CA into the OS and NSS trust
 stores. It is an operator script, not a service side effect, for the
@@ -203,7 +203,7 @@ flowchart LR
 **All three families, or one by name.** `install` with no argument
 publishes `classical`, `hybrid`, and `exclusive`; `install classical`
 publishes one. The three are entirely different authorities with
-mode-namespaced subjects (PQCA-3: `Sentin8 {Classical|Hybrid|Exclusive}
+mode-namespaced subjects (`Sentin8 {Classical|Hybrid|Exclusive}
 Root CA`), so installing all of them is not redundant - it is what lets a
 posture flip work without a re-install.
 
@@ -329,7 +329,7 @@ erDiagram
 ```
 
 Filesystem layout under `$SENTIN8_ACME_DATA_DIR` - **per-PQ-mode subdirectory**
-(PQCA-1): the operator sets `SENTIN8_TLS_PQ_MODE` once in the shared `.env`
+ the operator sets `SENTIN8_TLS_PQ_MODE` once in the shared `.env`
 (both planes source it); the acme data dir resolves as
 `{SENTIN8_ACME_DATA_DIR}/{pq_mode}/` (`classical`, `hybrid`, or `exclusive`)
 so every minted surface - CA hierarchy, accounts, orders, certificates -
@@ -346,10 +346,10 @@ divergence is structurally impossible.
 | `accounts/{uuid}.json` | ACME accounts | service-only |
 | `orders/{uuid}.json`, `orders/authz-{uuid}.json` | order/authz/challenge state | service-only |
 | `certificates/{cert-id}/cert.pem`, `key.pem`, `metadata.json` | leaf + key + metadata (`metadata.json` records `pq_mode` and `issuer` - the reuse-before-mint lookup filters on both) | keys 0600 |
-| `upstream/{env}/account.json` | upstream ACME account key + kid (ES256), one directory per issuer environment (CERTENV-1) | 0600 |
+| `upstream/{env}/account.json` | upstream ACME account key + kid (ES256), one directory per issuer environment | 0600 |
 | `.run/bootstrap-enrollment.json.enc` (captain-owned) | sealed enrollment claim | AES-256-GCM sealed, 0600 |
 
-**CA families per mode (PQCA-2)**: the `classical` mode mints the ECDSA
+**CA families per mode**: the `classical` mode mints the ECDSA
 P-256 chain via `rcgen` (the exact chain dev runs today). The PQ families
 (`hybrid`, `exclusive`) mint a **post-quantum signature chain**: an
 SLH-DSA-SHA2-128s root and ML-DSA-65 intermediate + leaves, built by the
@@ -358,10 +358,10 @@ carry PQ signature algorithms). Served TLS in these modes carries
 ML-DSA-65 handshake signatures through `sentin8-tls`'s custom
 `SigningKey`/`KeyProvider` (rustls 0.23 accepts the ML_DSA_65 scheme on
 TLS 1.3 suites) and verifies through the platform's PQ verification
-algorithms (PQCLIENT-1: the memory-safe ML-DSA/SLH-DSA
+algorithms (the memory-safe ML-DSA/SLH-DSA
 `SignatureVerificationAlgorithm` impls in `sentin8-tls`).
 
-**The infra plane mints through the ACTIVE mode's family (PQCLIENT-2)**:
+**The infra plane mints through the ACTIVE mode's family**:
 the PostgreSQL/Valkey server leafs and every infra client pair mint
 through the active PQ mode's CA family - `classical` → ECDSA, `hybrid`/
 `exclusive` → the PQ chain (SLH-DSA root, ML-DSA intermediate). The
@@ -376,7 +376,7 @@ the alpine Valkey image ship OpenSSL 3.5.x, verified to build, verify,
 and handshakes ML-DSA-65/SLH-DSA certs with X25519MLKEM768) - the
 server and client halves of every infra link share one crypto stack
 under the exclusive posture. The service→service plane
-(sentin8-tls terminated, Graviola + PQCLIENT-1 verification) carries
+(sentin8-tls terminated, Graviola + verification) carries
 the exclusive posture; the browser edge stays classical until
 Chromium's ML-DSA chain verification is confirmed on
 this tree's build.
@@ -399,7 +399,7 @@ certificate that can sign other certificates is a defect, not a
 convenience (`sign_leaf` covers server leafs, `sign_client_leaf` the
 mTLS workload pairs).
 
-**CA subject names per mode (PQCA-3)**: every CA certificate's subject is
+**CA subject names per mode**: every CA certificate's subject is
 namespaced by the mode it was minted under, and the intermediate carries
 the issuing service as its Organizational Unit. The two chains share one
 naming helper (`ca_subject_common_names` in `src/ca.rs`), so a mode's
@@ -423,9 +423,9 @@ Three rules govern the subjects:
 - **The country is Canada (`C=CA`, ISO 3166-1)** on every CA subject,
   root and intermediate alike - one uniform nationality across both
   chains and all three modes.
-- **The mode word is the CA's display identity.** PQCA-1 gives each mode
-  its own hierarchy (own keys, own directory); PQCA-3 gives each hierarchy
-  its own name so trust-store listings, browser chain viewers, and
+- **The mode word is the CA's display identity.** Each mode gets its
+  own hierarchy (own keys, own directory); each hierarchy gets its own
+  name so trust-store listings, browser chain viewers, and
   forensic timelines never show two distinct CA certificates under one
   subject.
 - **The CN is derived at mint time, never stored** -
@@ -576,7 +576,7 @@ flowchart TD
 - **Revocation interaction:** a revoked certificate is never reused;
   revocation forces a genuinely fresh mint on the next finalize.
 - **External orders (upstream source) reuse too - ISSUER-CHECKED
-  (RIGMODE-1, extended by CERTENV-1):** the scan keys on a provenance
+  :** the scan keys on a provenance
   STAMP, not the bare `source` word: `local` for a platform-CA leaf,
   `upstream:{env}` for one a public CA issued. `{env}` is the same
   directory-derived word the account path and the leaf cache use, so an
@@ -600,7 +600,7 @@ flowchart TD
 
 ### 4.0a Reuse-before-mint at new-order (the order-site guard)
 
-The §4.0 rule lives at **finalize**; the CERTTIER-1 public-mode run
+The §4.0 rule lives at **finalize**; the public-mode run
 (2026-11-20) proved it must ALSO live at **new-order**. That run burned
 1920 upstream orders in one afternoon - 1739 of them tier-B internal
 names before the allowlist existed, and the rest the same retry shape:
@@ -729,7 +729,7 @@ identity channel) is server-side and remains platform-CA-only
 workload registry are untouched. No code uses a *server* certificate's
 issuer as an authorization signal.
 
-### 4.1b The exposure map - declared at enrollment (TLS-EXPOSURE-1)
+### 4.1b The exposure map - declared at enrollment
 
 The map lives in Valkey, written by the enrollment/app-creation plane and
 read by acme - the same shape as `m2m:workloads`
@@ -794,7 +794,7 @@ exposure mechanism off.
 
 **The allowlist is deliberately absent.** An earlier revision of this
 document specified a tier-A hostname allowlist
-(`SENTIN8_ACME_PUBLIC_HOSTNAMES`, CERTTIER-1) as a second gate on the
+(`SENTIN8_ACME_PUBLIC_HOSTNAMES`) as a second gate on the
 relay. It was removed: the eligible set is not static. Environments are
 created at runtime per tenant, so a hostname list is stale the moment a
 new tenant enrolls - either it silently blocks a legitimate public name
@@ -818,10 +818,10 @@ in one pass. `sentin8 captain services` prints this as an `ACME` line
 under `Infrastructure:`, calling out production Let's Encrypt by name so
 a misconfigured rig is visible before a battery runs.
 
-### 4.1c Issuer-environment isolation (CERTENV-1)
+### 4.1c Issuer-environment isolation
 
-PQCA-1 namespaces every store by the transport posture. CERTENV-1 applies
-the same argument one level down: **which public CA issued a leaf is a
+The transport posture namespaces every store. The same argument applies
+one level down: **which public CA issued a leaf is a
 property as load-bearing as its key family**, so every issuer-scoped store
 is namespaced by an *issuer environment* word derived once from the
 directory URL.
@@ -899,7 +899,7 @@ otherwise points `upstream_directory_url` at a local mock server. Any
 literal appearing in tests is `https://acme.invalid/...`, so a test can
 never reach a real CA even by accident.
 
-**Conformance rig modes (RIGMODE-3).** The rig selects the **issuer**,
+**Conformance rig modes.** The rig selects the **issuer**,
 never the domain. `SENTIN8_DOMAIN` comes from the tree `.env` - a
 different domain means a different CA, different enrolled hostnames, and
 different leaves, i.e. a fleet reset rather than an override.
@@ -926,13 +926,13 @@ acme terminates the platform's own simplified protocol and speaks
 standards-compliant ACME outbound:
 
 - **Account**: ES256 account key generated once, persisted at
-  `{data_dir}/upstream/{env}/account.json` (CERTENV-1, 0600) alongside its
+  `{data_dir}/upstream/{env}/account.json` (0600) alongside its
   kid; registered against the upstream `newAccount` endpoint on first
   external order (contact from `SENTIN8_ACME_UPSTREAM_CONTACT`). The file is
   per-PQ-mode AND per-issuer-environment: `{env}` is derived once from the
   directory URL ([`upstream_env_for`] - `local`, `staging`, `production`,
   or `custom-{host}`), so the account for the configured directory is the
-  only one this process can read. Before CERTENV-1 a single
+  only one this process can read. Before a single
   `upstream-account.json` carried whichever directory's kid was registered
   last, and a staging → production switch meant a permanent
   `accountDoesNotExist` on every order until the file was parked by hand
@@ -1000,7 +1000,7 @@ status `pending`; the caller's finalize re-drives it). Cert download
 failure after `valid` → `502` + order record keeps `certificate` set so
 the next finalize completes it.
 
-### 4.2b Upstream DNS-01 challenge - wildcard orders (CERTWILD-1)
+### 4.2b Upstream DNS-01 challenge - wildcard orders
 
 HTTP-01 (§4.3) cannot validate a wildcard identifier - RFC 8555 §8.4
 requires DNS-01 for `*.{env_domain}`, the per-env wildcard that
@@ -1038,7 +1038,7 @@ identifier shape:
 - **Reuse-before-mint applies unchanged** (§4.0): a wildcard
   upstream leaf is cached with `source: "upstream"`, domain
   `*.{env_domain}` - restarts re-finalize against the cached leaf
-  and burn no upstream orders (the RIGMODE-1 rate-limit motive,
+  and burn no upstream orders (the rate-limit motive,
   amplified by wildcards' tighter public-CA rate limits).
 - **Wait bound**: the DNS-01 validation window adds to the poll loop
   (§4.2's poll-until-valid) - the upstream re-checks the TXT record on
@@ -1073,7 +1073,7 @@ sequenceDiagram
     A-->>C: order valid + certificate URL
 ```
 
-**Wire rules proven live (CERTTIER-1 public-mode run, 2026-11-20).**
+**Wire rules proven live (public-mode run, 2026-11-20).**
 Three protocol details the relay gets right only with deliberate care -
 each was a live failure before its fix, and each is pinned by the
 integration suite:
@@ -1107,7 +1107,7 @@ integration suite:
   re-finalize drives it forward. Dropping the proof on a transient
   reject made every later retry permanently unvalidatable.
 
-### 4.2c Outbound issuance budget - the flood valve (CERTBUDGET-1)
+### 4.2c Outbound issuance budget - the flood valve
 
 The exposure map (§4.1) decides WHICH names may be publicly signed. It
 says nothing about HOW MANY orders leave the box, and that is the quantity
@@ -1162,7 +1162,7 @@ when the local arithmetic was too optimistic - it is what makes the valve
 self-correcting rather than merely conservative.
 
 **Why not a hostname allowlist.** That was the earlier design
-(`SENTIN8_ACME_PUBLIC_HOSTNAMES`, CERTTIER-1) and it is the wrong shape:
+(`SENTIN8_ACME_PUBLIC_HOSTNAMES`) and it is the wrong shape:
 environments are created at runtime per tenant, so a hand-maintained list
 is stale the moment a tenant enrolls. A budget bounds the quantity the CA
 meters with no per-name configuration at all.
@@ -1364,7 +1364,7 @@ flowchart TD
     service hostname only (`acme.ops.sys.{SENTIN8_DOMAIN}`, port 443 at
     the ingress / `.resolve()`-pinned address in-fleet). The listen port
     is a per-boot transport detail, never URL state .
-14. **CA subjects are mode-namespaced and role-true (PQCA-3)** - the CN
+14. **CA subjects are mode-namespaced and role-true** - the CN
     carries the mint mode (`Sentin8 {Exclusive|Hybrid|Classical} Root /
     Intermediate CA`), the intermediate carries `OU=Sentin8:ACME`, the
     root carries NO OU (CABF BR 7.1.2.10.2), and every CA subject
@@ -1373,7 +1373,7 @@ flowchart TD
     under. The leaf-signing issuer DN is always parsed from the on-disk
     CA cert - never re-derived from the env - so a leaf's issuer DN
     byte-matches the served intermediate under any later mode change.
-15. **One family dispatch for every mint site (CAMINT-1)** - the active
+15. **One family dispatch for every mint site** - the active
     mode's CA family resolves through `ensure_ca_family` alone; a mint
     path that hardcodes a hierarchy type is a defect. PQ end-entity
     leafs carry `BasicConstraints ca:false` (Subscriber profile) - an
@@ -1382,7 +1382,7 @@ flowchart TD
     never served. The infra mint is active-mode only (leafs are
     singletons); `--ensure-ca` may address every mode (CA stores are
     per-mode scoped).
-16. **Public trust is declared, never inferred (TLS-EXPOSURE-1)** - an
+16. **Public trust is declared, never inferred** - an
     order relays upstream only when the identifier matches an `external`
     entry in the `tls:exposure` map (§4.1b); every other name is signed
     by the platform CA. The map is written by enrollment and app
@@ -1397,7 +1397,7 @@ flowchart TD
 
 | Layer | Coverage | Not covered (by design) |
 |-------|----------|------------------------|
-| Unit/integration (`tests/integration.rs`) | CA generation + reload stability, leaf signing, CA subject naming per PQ mode (CN carries the mode word, intermediate carries `OU=Sentin8:ACME`, root carries no OU - PQCA-3; both chains), load-path DN fidelity (a minted subject survives a later mode flip - leaf issuer DN byte-matches the served intermediate), CA family dispatch (`ensure_ca_family` routes per active mode; PQ leafs are end-entity `ca:false` with the right EKU; wrong-family infra leafs are re-minted - CAMINT-1), exposure-map classification (builtin local forms; exact hostname vs `*.` zone, most-specific wins; unknown ⇒ internal), DNS-01 shape routing (wildcard ⇒ dns-01, the TXT record-name derivation, the fail-closed partial-provider predicate - CERTWILD-1), finalize's authz-valid enforcement, challenge-token serving route, upstream JWS envelope shape + RFC 7638 thumbprint, upstream relay against a mock RFC 8555 server (JWS validation, badNonce replay, cert download + caching; the dns-01 variant drives a mock provider API end to end - TXT publish at newOrder, no http-01 token captured, TXT cleared at forget_token, fail-closed reject without a provider), admin-UI certificate listing + revocation metadata, proxy-mode detection, settings rendering, mint-shed state machine (budget → full → refused → drained; constants pinned) | Live Let's Encrypt flows (external network), live DNS-provider flows (external network), the proxy's :80 listener wiring (proxy repo's tests) |
+| Unit/integration (`tests/integration.rs`) | CA generation + reload stability, leaf signing, CA subject naming per PQ mode (CN carries the mode word, intermediate carries `OU=Sentin8:ACME`, root carries no OU -; both chains), load-path DN fidelity (a minted subject survives a later mode flip - leaf issuer DN byte-matches the served intermediate), CA family dispatch (`ensure_ca_family` routes per active mode; PQ leafs are end-entity `ca:false` with the right EKU; wrong-family infra leafs are re-minted), exposure-map classification (builtin local forms; exact hostname vs `*.` zone, most-specific wins; unknown ⇒ internal), DNS-01 shape routing (wildcard ⇒ dns-01, the TXT record-name derivation, the fail-closed partial-provider predicate), finalize's authz-valid enforcement, challenge-token serving route, upstream JWS envelope shape + RFC 7638 thumbprint, upstream relay against a mock RFC 8555 server (JWS validation, badNonce replay, cert download + caching; the dns-01 variant drives a mock provider API end to end - TXT publish at newOrder, no http-01 token captured, TXT cleared at forget_token, fail-closed reject without a provider), admin-UI certificate listing + revocation metadata, proxy-mode detection, settings rendering, mint-shed state machine (budget → full → refused → drained; constants pinned) | Live Let's Encrypt flows (external network), live DNS-provider flows (external network), the proxy's:80 listener wiring (proxy repo's tests) |
 | E2E (`e2e-ts`) | TLS-terminated flows through proxy, SDUI admin round-trip | Upstream public-ACME provider (external network) |
 
 Test pyramid: unit (CA hierarchy, domain classification) → integration

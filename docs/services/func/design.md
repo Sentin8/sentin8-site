@@ -147,7 +147,7 @@ sequenceDiagram
     else ok
         W-->>H: response JSON (≤ 1 MiB brace scan)
         H-->>C: ExecuteResponse {result, fuel_used, duration_ms, …}
-        note over H: FUNC-5 - the same {duration_ms, fuel_used}<br/>emits a `func.execute` Stat metric (fire-and-forget)
+        note over H: - the same {duration_ms, fuel_used}<br/>emits a `func.execute` Stat metric (fire-and-forget)
     end
     Note over H: dynamic imports proxy-back:<br/>2s timeout, 1 MiB response cap, bearer from CallbackConfig
 ```

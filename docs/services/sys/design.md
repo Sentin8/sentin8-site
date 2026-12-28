@@ -26,7 +26,7 @@ tables, and the sys→Flow delegation edge does not exist.
   `app_instances`, `app_environment_bindings`, `services`,
   `invitations`, `branding`, `audit_events` (canonical),
   `audit_journal`, `policy_sets`, `policy_relations`,
-  `policy_principal_attrs`, `outbox` (DBX), `post_outbox` (DBX-POST-3, drained
+  `policy_principal_attrs`, `outbox` (DBX), `post_outbox` (drained
   to Post's send API by the `sys-post` pusher), plus the runtime-registered
   `vertical_admin_scopes` (created by `vertical enroll`, read by sys
   provisioning).
@@ -442,7 +442,7 @@ service `*`, scope-mirror, version, mode, `seeded: true`).
   `SYSTEM_ENV_ID` (platform-family outbox rows live there) as the last
   write; `audit_tx` re-sets to the CALLER's env before its INSERT (the
   audit row's env IS the caller's env); invitation post-mail writes ride
-  the local `post_outbox` queue (DBX-POST-3) in the SAME domain
+  the local `post_outbox` queue in the SAME domain
   transaction as the invitation change - the row carries the ORG's env
   under the caller's (already set) context, so the same-context INSERT
   passes RLS and the exactly-once coupling with the domain change is

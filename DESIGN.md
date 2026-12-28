@@ -139,7 +139,7 @@ diagram.
 
 ## 9. Open Questions
 
-- OQ-1 analytics, OQ-2 playground, OQ-3 i18n, OQ-4 OpenAPI pages -
+- analytics, playground, i18n, OpenAPI pages -
   tracked in the program design doc.
 
 ---

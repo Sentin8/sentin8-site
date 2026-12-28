@@ -293,7 +293,7 @@ ownership is a workload property, so `cli-producer` is a workload):
    service_type 'sentin8:cli')` provisions the workload the same declarative
    shape every service's `m2m_grants` produces (the e2e fleet setup seeds it
    idempotently; `vertical enroll` provisions platform rows alike).
-2. `sentin8-cli` lazily DCRs `cli-producer` (cert-bound, SBI-AUTH-3
+2. `sentin8-cli` lazily DCRs `cli-producer` (cert-bound, SBI
    credential-cache, no DB pool). Outside captain, the CLI derives the
    launcher-parity env itself: the public Acme Root-CA path and the
    captain-brokered enrollment claim (unsealed from

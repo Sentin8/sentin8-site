@@ -91,7 +91,7 @@ sibling-repo doc edits land without a site commit. Custom domain
 
 ## 7. Unresolved questions
 
-See the design doc's open questions (OQ-1..4): analytics, live
+See the design doc's open questions (): analytics, live
 playgrounds, i18n, OpenAPI pages.
 
 ---

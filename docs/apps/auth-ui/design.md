@@ -330,7 +330,7 @@ matching Flutter route.
 - **Brand typeface**: the tenant face arrives as `font_url` (where the file lives) plus `font_family` (the name to register it under). The UI never loads `font_url` itself: `BrandingFontScope` fetches `/v1/branding/font` - same origin, so `font-src 'self'` admits it - registers the bytes with a `FontLoader` under `font_family`, and only then rebuilds the theme with that family. A missing URL, a failed fetch or an undecodable file leaves the compiled face in place; the guard-rails (https only, timeout, size cap, content-type allowlist) live server-side in Auth.
 - **Custom CSS**: the tenant `custom_css` string is injected as a single same-origin `<style id="sentin8-tenant-css">` element (created/updated on branding load; never fetched, never `@import`-ed) so tenant rules apply to the Flutter host document (fonts, scrollbars, focus rings) without a network dependency or CSP break.
 - **Tenant/legal links**: the footer legal links always render: tenant `privacyUrl`/`termsUrl` → the platform defaults (`https://sentin8.dev/privacy`, `https://sentin8.dev/terms`) when the tenant set none - an auth page never hides its legal surface. Links open in a new tab (`window.open`) so a legal read never aborts the in-progress sign-in/sign-up flow.
-- **Client identity (RFC 7591 §2.1 - CONFFIX-1)**: when the authorize
+- **Client identity (RFC 7591 §2.1)**: when the authorize
   request carries a `client_id`, the sign-in page fetches the client's
   DCR display metadata and renders the client identity strip - the
   `logo_uri` image, the display name, and the `policy_uri`/`tos_uri`
