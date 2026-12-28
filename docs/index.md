@@ -15,9 +15,11 @@ added by independent teams without platform changes.
 ## What the platform provides
 
 - **The platform services** - identity, certificates, ingress, events,
-  data, storage, messaging, secrets, signing keys, signature ceremonies,
-  metrics, execution (WASM + workflows + scheduling), AI (capabilities and
-  the in-fleet model runtime), control plane, app store, BFF, web hosting.
+  data, storage, messaging (including self-hosted SMS over operator-owned
+  modems), secrets, signing keys, signature ceremonies, metrics, execution
+  (WASM + workflows + scheduling), AI (capabilities and the in-fleet model
+  runtime), control plane (including the tenant environment command
+  center), app store, BFF, web hosting.
 - **Starters** - `sentin8-cli` (bootstrap, enrollment) and
   `Sentin8:Captain` (process supervision, rolling upgrades).
 - **SDKs** - the workspace facade (`sentin8::*`, pinned git
@@ -39,6 +41,9 @@ graph TD
     SVC -->|secret references| SECRETS[Sentin8:Secrets]
     SVC -->|protocol signing requests| KEYS[Sentin8:Keys]
     SVC -->|signature ceremonies| SIGN[Sentin8:Sign]
+    SVC -->|delivery| POST[Sentin8:Post - SMS via Sentin8:SMS]
+    BFF -->|operator chat, plan, approval| CMD[Sentin8:Command]
+    CMD -->|owner preflight and evidence| SVC
     SVC -->|AI turns| AI[Sentin8:AI - policy plane]
     AI -->|in-fleet inference| INFER[Sentin8:Infer - model runtime]
 ```

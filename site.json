@@ -17,7 +17,7 @@
       },
       {
         "title": "Data & events",
-        "items": ["db", "bus", "storage", "secrets", "keys", "post", "push", "sign"]
+        "items": ["db", "bus", "storage", "secrets", "keys", "post", "sms", "push", "sign"]
       },
       {
         "title": "Execution",
@@ -25,7 +25,7 @@
       },
       {
         "title": "Ingress & apps",
-        "items": ["proxy", "web", "stat", "app", "dash", "auth-ui"]
+        "items": ["proxy", "web", "stat", "app", "command", "dash", "auth-ui"]
       },
       {
         "title": "Starters & SDKs",
@@ -142,6 +142,19 @@
       "scopes": [
         "sentin8:post:send",
         "sentin8:post:templates:write"
+      ]
+    },
+    {
+      "slug": "sms",
+      "kind": "service",
+      "name": "Sentin8:SMS",
+      "repo": "sentin8-sms",
+      "org": "Sentin8",
+      "summary": "Self-hosted SMS delivery over the operator's own GSM modems: per-environment modem registry, durable outbound queue with retries and status-report correlation, multipart inbound reassembly, complete event stream.",
+      "scopes": [
+        "sentin8:sms:message:read",
+        "sentin8:sms:message:send",
+        "sentin8:sms:modem:write"
       ]
     },
     {
@@ -291,6 +304,19 @@
       "scopes": [
         "sentin8:app:listings:write",
         "sentin8:app:instances:read"
+      ]
+    },
+    {
+      "slug": "command",
+      "kind": "service",
+      "name": "Sentin8:Command",
+      "repo": "sentin8-command",
+      "org": "Sentin8",
+      "summary": "Tenant environment command center: operators build, review, and change environments through one client-independent chat, plan, approval, and recovery state across the enrolled owner services.",
+      "scopes": [
+        "sentin8:command:operation:read",
+        "sentin8:command:plan:approve",
+        "sentin8:command:run:write"
       ]
     },
     {
