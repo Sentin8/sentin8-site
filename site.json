@@ -490,5 +490,13 @@
       "kind": "vertical"
     }
   ],
-  "crossrefs": []
+  "crossrefs": [],
+  "ogCard": {
+    "motif": "hub",
+    "descriptor": [
+      "One identity plane, post-quantum TLS,",
+      "live authorization on every request."
+    ],
+    "footer": "Autonomous  ·  Quantum-safe  ·  Ultra-low-latency"
+  }
 }

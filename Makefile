@@ -12,7 +12,7 @@
 
 SHELL := /bin/bash
 
-.PHONY: help harvest install build serve start lint clean
+.PHONY: help harvest install build serve start lint clean og-card
 
 help: ## Show this help
 	@echo "sentin8-site (Docusaurus docs site)"
@@ -32,6 +32,9 @@ start: ## Docusaurus dev server
 
 serve: ## Serve the production build
 	@npm run serve
+
+og-card: ## Regenerate the 1200x630 social card from the logo + site.json
+	@python3 node_modules/@sentin8/site-engine/scripts/make-og-card.py .
 
 lint: ## Site is content-only — npm ls as the sanity check
 	@npm ls --depth=0 >/dev/null
