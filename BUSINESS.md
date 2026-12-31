@@ -88,7 +88,7 @@ consumed.
 |---|---|
 | `@sentin8/site-engine` | theme, components, config factories, harvester |
 | Unit repos (public) | harvested reference content |
-| `sentin8-ci` `site.yml` | build + deploy lane |
+| `sentin8-ci` `site.yml` | the publish lane: build on PR, deploy on push to `main` |
 | GitHub Pages | hosting with custom domain |
 
 ## 9. Acceptance Criteria

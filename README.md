@@ -84,10 +84,12 @@ visitor sees.
 
 ## 6. Deployment
 
-Push to `main` → `ci.yml` calls `Sentin8/sentin8-ci site.yml@ci-v1` →
-harvest → build → deploy to GitHub Pages. A weekly schedule rebuilds so
-sibling-repo doc edits land without a site commit. Custom domain
-(`sentin8.dev`) via `static/CNAME` (operator DNS step:).
+Push to `main` -> `ci.yml` calls `Sentin8/sentin8-ci site.yml@ci-v3` ->
+harvest -> build -> deploy to GitHub Pages. A pull request builds without
+deploying; a weekly schedule re-harvests so sibling-repo doc edits land
+without a site commit; `workflow_dispatch` rebuilds on demand. The site
+carries no release lane - the push lane is the publish path. Custom
+domain (`sentin8.dev`) via `static/CNAME` (operator DNS step:).
 
 ## 7. Unresolved questions
 

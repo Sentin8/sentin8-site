@@ -33,7 +33,7 @@ graph TD
     end
     subgraph EXT["external"]
         REPOS["Sentin8 org unit repos (public)"]
-        CI["sentin8-ci site.yml @ci-v1"]
+        CI["sentin8-ci site.yml @ci-v3"]
         PAGES["GitHub Pages / sentin8.dev"]
     end
     SJ --> CFG
@@ -91,8 +91,8 @@ sequenceDiagram
     H->>R: read README/DESIGN/BUSINESS/SECURITY/CHANGELOG
     H->>H: emit docs/reference/{slug}/*.md (mdx.format: md)
     Dev->>B: npm run build (throws on broken links)
-    B->>P: deploy via site.yml (Pages artifact)
-    Note over R,P: weekly scheduled rebuild picks up repo doc changes
+    B->>P: deploy via site.yml on push to main (Pages artifact)
+    Note over R,P: a PR builds only; the weekly schedule re-harvests docs
 ```
 
 Harvested pages carry `mdx.format: md` frontmatter - maintainer docs
