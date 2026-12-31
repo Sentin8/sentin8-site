@@ -531,6 +531,18 @@ Rules that hold for every page:
 | `settings` | provider configuration and the credential `secret_ref` (env-sourced) | none |
 
 
+### 2.6 Provider target validation
+
+The provider's `host` (APNs) or `project_id` (FCM) is tenant-configured and
+interpolated into the request URL, so `provider_for` validates it before
+building an adapter: APNs admits only `api.push.apple.com` /
+`api.sandbox.push.apple.com` (`validate_apns_host`), and an FCM project id
+is restricted to `[A-Za-z0-9_-]` (`validate_fcm_project`). The adapter's
+HTTP client is the egress-guarded one (`apply_egress_guard`), so even an
+admitted host that resolves to an interior address is refused - hardening
+§3.23.8. A refused config resolves no provider (the delivery retries, no
+request leaves the process).
+
 ## 5. Cross-Cutting Concerns
 
 **Authentication.** Every handler calls `auth::verify_cert_or_token`, which accepts
@@ -542,6 +554,14 @@ the TLS plane. `/v1/deliver` additionally requires the
 header that `sentin8-tls` injects. Handlers never parse a hostname.
 `set_tenant_context` is async, awaited, and executed on the same connection as the
 query that follows it.
+
+**Holder identity.** A device row is owned by the USER, so the holder UUID comes
+from `AuthContext::holding_subject()` - `act.sub` on a delegated token (the
+Delegating Gateway's `sub` is the `cli-delegator` client id, not a user) and
+`sub` on every non-delegated token. A caller token that resolves to no user id
+(an M2M workload) is refused with `400`, never coerced: an M2M caller has no
+devices of its own, and keying a holder row on a client id would file it under
+the delegating service where the real user can never retrieve or revoke it.
 
 **Idempotency.** `POST /v1/deliver` dedupes on
 `(env_id, device_id, idempotency_key)`: a replay inserts nothing and the response
@@ -642,6 +662,9 @@ graph LR
    preserved.
 8. A `pending` row's `provider` records which path owns it (`backlog`, `sse`,
    `apns`, `fcm`), so the replay and relay paths never claim each other's work.
+9. A device row's `user_id` is the HOLDER's user id (`holding_subject()` - the
+   `act.sub` of a delegated token), never the delegator's client id; an M2M
+   token that carries no user id is refused rather than filed under a client.
 
 **Insecure defaults rejected.**
 
@@ -653,6 +676,15 @@ graph LR
 - Calling a provider from a request handler.
 
 **Unsafe.** None.
+
+
+**Cross-env tenancy (hardening §3.23.4).** A caller-supplied `target_env_id`
+(query param, `x-sentin8-target-env-id` header, or body `env_id`) is
+admitted only when it is the token's own env, the caller is a platform
+admin, the caller is an enrolled certificate workload, or the token is a
+delegated token minted for that env. A scope on the token alone never
+crosses an env boundary - `AuthContext::authorize_target_env` is the one
+predicate.
 
 ## 9. Testing Strategy
 

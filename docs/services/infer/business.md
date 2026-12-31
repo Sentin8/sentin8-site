@@ -63,7 +63,8 @@ connection setup bounded while retaining the latest authorization snapshot.
 | Streaming | Tokens stream live to the user surface while being generated; the final frame carries exact usage |
 | Deterministic re-runs | A request with a seed reproduces its output on the same model and settings - the backbone for evaluation scoring and compliance re-checks |
 | Embeddings on demand | Batch vectorization with order guarantee, feeding retrieval and memory planes without leaving the fleet |
-| Model enrollment | Only an operator enrolls a model: weight artifact from the platform file store, integrity-verified before load |
+| Model enrollment | Only an operator enrolls a model: the admin registry form/API records the metadata and the Storage weight artifact reference, verifies the referenced artifact exists, and emits the catalog event; the digest is re-verified on every load |
+| Model retirement | An operator retires a model; an active model must be replaced first so a served definition is never deleted underneath callers, and retirement emits its own event |
 | Activation swap | Switching the active model drains in-flight work first; a failed swap keeps the current model serving |
 | Honest overload | When every generation slot is busy, callers receive a clear retry signal instead of queueing indefinitely - no unbounded waits |
 | Sovereignty guarantee | No prompt, document fragment, or query leaves the deployment for any inference call |

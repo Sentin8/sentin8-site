@@ -51,7 +51,7 @@ is on the other's per-request path.
 
 ## Full documentation
 
-- [README.md](overview) - architecture and high-level design.
+- [README.md](/docs/reference/sms/overview) - architecture and high-level design.
 - [DESIGN.md](design) - the Detailed Design Document.
 - [BUSINESS.md](business) - the Business Requirements Document.
 - [SECURITY.md](security) - the platform security model.

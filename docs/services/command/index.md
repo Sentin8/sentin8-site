@@ -78,7 +78,7 @@ and owner evidence from the services that applied each step.
 
 ## Full documentation
 
-- [README.md](overview) - architecture and high-level design.
+- [README.md](/docs/reference/command/overview) - architecture and high-level design.
 - [DESIGN.md](design) - the Detailed Design Document.
 - [BUSINESS.md](business) - the Business Requirements Document.
 - [SECURITY.md](security) - the platform security model.

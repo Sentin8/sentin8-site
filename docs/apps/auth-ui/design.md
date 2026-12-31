@@ -266,7 +266,7 @@ state (all in-memory, never persisted):
 
 | State | Holder | Lifetime | Purpose |
 |---|---|---|---|
-| Session token id (`_restoredSessionToken`) | `AuthApi` | page session | Arms `x-sentin8-csrf` on cookie-authenticated mutations |
+| CSRF token (`_restoredSessionToken`) | `AuthApi` | page session | Arms `x-sentin8-csrf` on cookie-authenticated mutations |
 | Correlation id (`a8u-<epoch>-<rand>`) | `observability.dart` | page session | Request tracing across pages of one session |
 | Branding (`logoUrl, logoIconUrl, logoUrlLight, logoIconUrlLight, primaryColor, accentColor, fontFamily, themeMode, customCss, signInText, organizationName, privacyUrl, termsUrl`) | `BrandingProvider` | page session | Theme + logo (light/dark) + sign-in text + footer legal links + injected custom CSS |
 | Identify answer (`continuationToken, methods, mfaRequired, email`) | `SignInPage` state machine | step 2 of one page visit | Credential step routing (password / passkey / MFA expectation); dropped on Back |
@@ -392,6 +392,12 @@ flowchart TD
   with tree-shaken icons; assets limited to logo SVGs.
 
 ## 8. Invariants, Insecure-Defaults Rejected, Unsafe Rationale
+
+**Consent credential never in a URL (hardening §3.23.10).** The consent
+page reads no `session_token` from its query; its API calls
+(`/v1/auth/consent/accounts`, `authorizeContinue`) authenticate from the
+same-origin `__session` cookie and send `X-Sentin8-CSRF` (armed at sign-in
+or by `GET /v1/session`) on the cookie-authenticated mutation.
 
 1. Same-origin only: no API call ever targets another host; there is no
    configurable backend address.

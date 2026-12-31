@@ -348,12 +348,18 @@ erDiagram
 
 - **RLS**: FORCE RLS on all tenant tables (env policies; junctions carry
   their own `env_id` for direct RLS; `role_nesting` gated on the parent
-  role's env). **No-RLS exceptions** (platform-internal): `m2m_dcr_credentials`
-  (auth's own workloads only), `m2m_scope_grants` (anonymous DCR endpoint
-  evaluates server-side), `webhook_attempts` (relay-written), and
-  `actor_revocations` (`USING (true)` - revocation is jti-scoped, not
-  env-scoped). Context setting is `async` + `.await`ed and
-  transaction-local on the SAME connection as the query (§5).
+  role's env, `webhook_attempts` gated on its outbox row's env,
+  `actor_revocations` and `signing_keys` gated on the SYSTEM-env context).
+  The only no-RLS exception is `m2m_scope_grants` (the anonymous DCR
+  endpoint evaluates it server-side; rows are enroll-provisioned).
+  `m2m_dcr_credentials` is retired (workload credential material lives with
+  the workload) and the init schema drops it so a re-applied init removes
+  any pre-existing table and its grants.
+  Context setting is `async` + `.await`ed and transaction-local on the
+  SAME connection as the query (§5). The context-free relay paths (the
+  post pusher and the webhook relay) enumerate pending envs through an
+  owner-side SECURITY DEFINER helper and then drain each env under its
+  own context.
 - **State machines**:
 
 ```mermaid
@@ -402,6 +408,24 @@ enforcement follows the session STATUS, not cookie delivery. The
 `needs_mfa` sign-in response carries the wire fields the UI parses:
 `{status: "needs_mfa", pending_token_id, factor_id}`.
 
+**Cookie and CSRF posture (hardening §3.22.1, F17).** `__session` is
+`HttpOnly; Secure; SameSite=Lax` on the registrable domain - `Lax` (not
+`None`) so a cross-site request no longer carries the cookie while a
+top-level navigation to the auth origin (an app sending a customer to
+sign in) still does. Cookie-authenticated mutations require the
+`X-Sentin8-CSRF` header, whose value is the session's DERIVED CSRF token
+(`sessions::csrf_token_for`: an HMAC of the session token id under a key
+derived from `SENTIN8_AUTH_MASTER_KEY`, domain-separated
+`sentin8-auth-csrf-v1|...`). It is NOT the session token: the session
+token is the bearer credential and is never echoed by `GET /v1/session`.
+The derived value is a pure double-submit check that grants nothing on
+its own, so exposing it to same-origin script while the session token
+stays HttpOnly is safe. The sign-in response carries `csrf_token` for the
+browser, and `GET /v1/session` returns `csrf_token` (never
+`session_token`). `check_csrf` compares in constant time and fails closed
+(`403`) when the master key is absent; Bearer callers stay exempt because
+`Authorization` is already a custom header a cross-site form cannot set.
+
 **Device-flow session gate (RFC 8628 §3.3).** `/device/verify` accepts
 only an `active` session - a `pending_mfa` session is rejected with 401
 "mfa required", so a password alone can never approve a device for an
@@ -442,7 +466,12 @@ session). On token issuance both keys are deleted (single-use).
   `['sentin8:sys:admin']` (the `is_platform_admin` marker scope); all
   other scopes come from NESTED service-admin roles. The seed NEVER
   empties that permission set - the bootstrap admin would lose platform
-  admin on a fresh install.
+  admin on a fresh install. Runtime-registered service-admin roles
+  (`sys.vertical_admin_scopes`) reach the nesting through
+  `sentin8-cli vertical enroll`, which upserts each role into the
+  SYSTEM realm and inserts the `sentin8:sys:admin -> <role>` edge - the
+  seed nests the platform core roles, enroll nests every service that
+  self-describes afterwards.
 
 ## 4. API Surface
 
@@ -484,7 +513,7 @@ In brief:
 | wallet | `/oauth/credential`, `/oauth/deferred_credential`, `/oauth/nonce`, `/oauth/notifications`, `/oauth/vp/response`, `/oauth/credentials/*` | bearer/DPoP + proof verification (OID4VCI §7.2) / VP verified (SD-JWT) |
 | consent | `/v1/auth/consent/*` | session-validated; proxied to owning vertical |
 | admin | `/v1/admin/*` + SDUI UI | `route_guard` + Shield |
-| provisioning | `/v1/admin/provision/*` | admin bearer + target-env header, idempotent upserts |
+| provisioning | `/v1/admin/provision/*` | admin bearer + target-env header, idempotent upserts; `org_memberships`/`membership_remove`/`teardown` are the owner reads/writes sys uses instead of touching `auth` tables (hardening §3.22.8) |
 | SCIM | `/scim/v2/*` | `sentin8:scim:read`/`write` (RFC 7644 §2.2) |
 | recovery | `/v1/password/reset(+confirm)`, `/v1/email/verify(+confirm)` | none (enumeration-safe, token-gated confirm) |
 
@@ -858,6 +887,14 @@ any subsequent tenant-plane statement.
 
 ## 8. Invariants, Insecure-Defaults Rejected, Unsafe Rationale
 
+**Consent credential never in a URL (hardening §3.23.10).** The consent page
+and the consent-accounts/consent-proxy/authorize-continue endpoints
+authenticate from the `__session` cookie or a Bearer session token
+(`extract_session_token`), never a `session_token` query parameter; the
+consent approve/deny mutations require `X-Sentin8-CSRF`; the consent
+subject is bound to the authenticated session user, never a body value.
+The consent page URL carries no session credential.
+
 1. **Single identity plane** - no other service mints tokens/JWKS; the
    provisioning API is the only cross-service write path to `auth.*`.
 2. **M2M is certificate-bound by default** (RFC 8705) - a stolen token
@@ -875,6 +912,11 @@ any subsequent tenant-plane statement.
 7. **Actor tokens are time-boxed and audited** - TTL clamp ≤ 3600s,
    `auth.actor_events` + jti revocation table.
 8. **Keys persisted + encrypted**; wrong/rotated master key refuses boot.
+   Every signing path reads `SENTIN8_AUTH_MASTER_KEY` only - there is no
+   `SENTIN8_AUTH_DEV_INSECURE_KEY` or hardcoded-key fallback: the JWKS
+   sealing key, the `/oauth/login` context blob and the identifier-first
+   continuation token all fail closed (503 / no context accepted) when the
+   master key is absent.
 9. No `unsafe` in the service; manual ML-DSA-65 signing wrapped in the
    crypto provider boundary.
 10. **No per-pass identity churn.** Long-lived background pushers bind
@@ -917,6 +959,28 @@ any subsequent tenant-plane statement.
 20. **Device codes are single-use and TTL-bounded** (900s): both Valkey
     keys (`device_code`, `user_code`) are deleted at token issuance;
     the authorization response carries `Cache-Control: no-store`.
+21. **Operator-only scope boundary** (`src/role_boundary.rs`, hardening
+    §3.23.1/§3.23.2). The platform-admin marker (`sentin8:sys:admin`) and
+    the fleet-operator service scopes (Captain, Proxy, Web, CLI, delegate,
+    auth users) are carried only by the operator chain (`sentin8:sys:admin`,
+    `sentin8:org:sys:admin`). A role outside that chain (`sentin8:org:owner`,
+    `sentin8:org:admin`, `sentin8:env:admin`, any service-admin or custom
+    role) never carries one: `create_role`, `update_role`, `provision_role`
+    refuse the scope, and the attach paths (`add_role_member`, `add_group_role`,
+    `update_group`, `add_client_role`, `provision_role_nesting`,
+    `provision_group_role`, `provision_user_role`) refuse to attach or nest
+    an operator-only role for a non-platform-admin. `init.sql` removes the
+    tenant-realm copies and the leaked nesting edges on re-apply. Enroll
+    narrows the same boundary from the other side: it nests runtime
+    service-admin roles under `sentin8:sys:admin` in the SYSTEM realm only
+    and never under a tenant role.
+22. **Only the marker is a platform-admin bypass** (hardening §3.23.6):
+    the admin pre-filter accepts `sentin8:auth:admin:read|write` and the
+    `sentin8:sys:admin` marker; `sentin8:sys:org:admin` and
+    `sentin8:sys:env:admin` (and `sentin8:dash:admin`) are object-scoped
+    grants decided by the membership check, never a platform-admin
+    equivalence. The provisioning workload's `sentin8:sys:memberships:admin`
+    keeps its own auth-provider arm.
 
 ## 9. Testing Strategy
 
@@ -1138,12 +1202,12 @@ graph TD
    task; the rig runbook's "ingress reachability" section documents the
    path and the verification - an in-box hairpin probe is NOT a valid
    reachability verdict).
-3. **Suite-visible posture (classical mode)** - the rig environment
-   sets `SENTIN8_TLS_PQ_MODE=classical` (TLS 1.2/1.3 + RSA/ECDSA certs,
-   JWT signing RS256) because the suite's Java client cannot speak the
-   platform's post-quantum-only TLS or verify ML-DSA-65 JOSE. The
-   production posture (exclusive PQ) is unchanged; classical mode is the
-   suite-compatible lens over the same protocol logic.
+3. **Suite-visible posture** - the suite's Java client cannot verify
+   ML-DSA-65 JOSE, so the rig runs the default RS256 signing family
+   (`SENTIN8_AUTH_SIGNING_ALG` unset). The FAPI cipher profile applies and
+   the RFC 8705 self-signed client-cert surface is enabled. The transport
+   is TLS 1.3 only (`exclusive` internal, `hybrid` edge - there is no
+   classical transport mode).
 4. **Conformance clients** - registered through the DCR endpoint (for
    Dynamic OP runs) or admin API: `client_secret_basic`,
    `client_secret_post`, `private_key_jwt` (RFC 7523), `tls_client_auth`
@@ -1665,6 +1729,21 @@ The target state:
 Consequence for the seeded fleet: `classical` dev trees publish RSA keys
 and advertise `RS256` automatically, so a plain OIDC relying party can
 verify the id_token without a per-tenant configuration step.
+
+**The signing family is its own selection, not the transport mode's.**
+The `mode` term above is the SIGNING family selection, which is
+independent of `SENTIN8_TLS_PQ_MODE`: the TLS knob selects key-exchange
+groups and TLS versions for a listener and nothing about certificates
+(acme DESIGN §4.1d) or tokens. `active_signing_alg()` resolves the
+signing family from the SIGNING posture: the fleet's `SENTIN8_AUTH_SIGNING_ALG`
+override when set (`MLDSA65` or `RS256`), else `RS256` - the family every
+standard OIDC relying party (authlib, Go, Java) can verify. An internal
+deployment whose relying parties are platform-owned can set
+`SENTIN8_AUTH_SIGNING_ALG=MLDSA65` and get PQ tokens end to end without
+touching any certificate family; a browser or conformance rig keeps the
+default. `resolve_signing_family(stored)` remains the single resolution
+point for the per-env override, and the per-env `signing_alg` pin stays a
+first-class operator decision.
 
 
 ### 9a.11 Warning-zero posture (suite WARNING classes → root fixes)
@@ -2686,9 +2765,14 @@ inline JSON body:
   must fall through to the standard DPoP proof verification
   (htu/ath/jkt) - the reject 'certificate identity is not a
   platform workload' answers a conformance client, not a forgery,
-  and the cross cell's userinfo 401 was exactly that defect. Only
-  the `x5t#S256`-bound branch keeps its absolute thumbprint
-  equality (a cert-bound token demands its own certificate).
+  and the cross cell's userinfo 401 was exactly that defect. The
+  `x5t#S256`-bound branch keeps absolute thumbprint equality for
+  NON-WORKLOAD certificates (a cert-bound token presented with a
+  conformance client certificate still rejects), and admits an enrolled
+  `m2m-*` workload certificate exactly as the `jkt` branch does
+  (DPoPRS-1 - Shield's RoleResolver verifying a forwarded cert-bound
+  delegated token presents its own `{service}-tls` certificate and
+  cannot hold the BFF's delegator key).
 - **The require-dpop gate (holder-of-key).** Under
   `require_dpop=true` (the FAPI2-SP/sender-constrain=dpop posture), a
   token-exchange WITHOUT a live DPoP proof AND without a pre-bound

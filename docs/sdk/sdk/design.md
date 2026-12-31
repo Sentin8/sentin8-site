@@ -302,7 +302,15 @@ No endpoint changes; the SDK ships no servers.
   dedupe/gap detection.
 - **Audit**: unchanged - the shell's audit push loop (§6.8 journal→Sys)
   is untouched.
-- **TLS**: `sentin8-tls` post-quantum posture unchanged.
+- **TLS**: `sentin8-tls` post-quantum posture unchanged in the transport:
+  `SENTIN8_TLS_PQ_MODE` selects the key-exchange groups and TLS versions
+  (`crypto.rs`). The certificate family is no longer selected by that
+  mode - internal leaves are always ML-DSA-65-signed (PQ family),
+  browser-reached names are ECDSA (edge family), selected once by ACME's
+  `family_for` (`sentin8-acme` DESIGN 4.1d). Both installers keep the PQ
+  verification graft in every mode, so a PQ-signed chain verifies wherever
+  it is trusted. The JWT signing family is its own selection
+  (`sentin8-auth` DESIGN 9a.9a).
 - **PostgreSQL certificate identity (group DESIGN.md §3.2)**:
   `core/config`'s `pg_pool` module is the fleet's ONE connection factory -
   every service pool AND the CLI/operator tooling route through it.
@@ -380,6 +388,18 @@ flowchart TD
   vertical gate; revocation = `enabled=false`, observed within the
   cache TTL. JWTs remain for user/delegated flows; DCR remains for
   interactive + out-of-band tenant clients.
+- **(tls → platform-plane resolver)**: the `{label}.ops.sys.{domain}`
+  hostname pattern resolves statically from the platform's well-known
+  constants plus a `label` → `service_type` map. The map is a CACHE, not a
+  gate: `SENTIN8_TLS_PLATFORM_LABELS` is captain-propagated boot state, so
+  any label it does not carry falls through to the Sys owner API
+  (`GET /v1/resolve/hostname`) - never to a fabricated identity. The
+  built-in fallback is the CLOSED core-platform leaf table
+  (`core_platform_service_for_label`), shared with `sentin8-proxy` so the
+  two resolvers cannot drift; a vertical subdomain label is a registry
+  answer and returns `None` (a fabricated `sentin8-{label}` shadowed the
+  owner API and made a vertical enrolled after a service started
+  unresolvable until the fleet restarted - sentin8 backlog TLSLABEL-1).
 - **(tls → cert cache)**: minted server leaves are caller-custodied
   artifacts exactly like the workload client pairs - persisted under
   `{SENTIN8_SECRETS_DIR}/tls-certs/` (0700/0600) and pre-warmed at boot with

@@ -256,7 +256,7 @@ stateDiagram-v2
 | admin | `/v1/app/admin/instances/{id}/(domain\|env-vars\|feature-flags\|status)`, `GET …/oauth-client`, `GET …/env-vars/resolve` | `app:instances:admin` | `instance:domain:updated`, `envvars:updated/resolved`, `featureflags:updated`, `status:updated` |
 | uninstall | `POST /v1/admin/instances/uninstall` | Shield + target env RBAC | `sentin8:app:instance:uninstalled` |
 | SDUI | `GET /v1/admin/ui/{page}`, `GET /v1/admin/{resource}` | any of `store:read/store:admin/sys:admin/org:admin/env:admin` | - |
-| internal | `POST /v1/internal/steps/execute` | Flow M2M bearer (`sentin8:app:steps:execute`-profile) | - |
+| internal | `POST /v1/internal/steps/execute` | certificate-first identity (`sentin8-flow-proxy-back` workload certificate) or bearer + Shield `sentin8:app:steps:execute` | - |
 | health | `GET /v1/health` | none | - |
 
 **Event flow (outbox → Bus → trigger):**
@@ -375,6 +375,12 @@ graph LR
 8. `group_gate='strict'` is fixed at install (fail-closed app-group gate;
    platform surfaces use self_service explicitly).
 9. No `unsafe` blocks in the service.
+10. **Every internal route authenticates its caller.** `POST
+    /v1/internal/steps/execute` accepts only a verified identity - the
+    Flow proxy-back workload certificate (the registry record is the
+    authorization) or a bearer token - carrying the owner-granted
+    `sentin8:app:steps:execute` scope. An anonymous caller never reaches a
+    step implementation (the KYC stub would otherwise answer `pass`).
 
 ## 9. Testing Strategy
 

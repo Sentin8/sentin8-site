@@ -371,7 +371,9 @@ row names `base_url` explicitly.
 
 **Write-time validation.** `POST /v1/gateways` validates the `(channel,
 provider)` pair (`ProviderKind::parse`) and rejects an unsupported pair with
-422 - the adapter seam never silently stubs an unknown provider.
+422 - the adapter seam never silently stubs an unknown provider. The
+`priority` field accepts a JSON number or a numeric string because the SDUI
+form submits its text fields as strings; a non-numeric string is a 422.
 
 **VoIP.ms transport.** VoIP.ms is one endpoint (`POST
 https://voip.ms/api/v1/rest.php`) whose operation is the `method` form field;
@@ -486,7 +488,9 @@ continue to send the same wire shape the contracts now type.
   `post-gateways` workload holds `sentin8:secrets:secret:read`; secrets
   DESIGN.md §5 - zeroize-on-drop, never logged). The email8 and push
   providers need no secret (workload-certificate identity). The SMTP relay
-  endpoint itself is declared in `config.gateway_url` (non-secret).
+  endpoint itself is declared in `config.gateway_url` (non-secret) and is a
+  tenant-supplied target: it must be `https` and is fetched through the
+  egress guard (§8 invariant 10).
 - **Audit journaling**: `post.audit_journal` for Shield decisions +
   policy-admin writes (fire-and-forget, context-first); the Sys pusher
   is not wired here yet.
@@ -579,6 +583,22 @@ graph LR
    tenant mapping happens.
 9. No `unsafe` code; credential material is zeroize-on-drop via the
    shared secrets crate.
+10. A tenant-supplied provider target rides the egress guard: `smtp_relay`'s
+    `gateway_url` is validated as `https` before the client is built, and
+    every tenant-configurable target (that URL, the provider `base_url`, the
+    SNS region) is transported by a client that refuses redirects and
+    interior addresses after DNS resolution unless the operator's allow list
+    admits them. Fixed provider endpoints (Twilio, VoIP.ms, the regional SNS
+    host built from a validated region label) use the plain client.
+
+
+**Cross-env tenancy (hardening §3.23.4).** A caller-supplied `target_env_id`
+(query param, `x-sentin8-target-env-id` header, or body `env_id`) is
+admitted only when it is the token's own env, the caller is a platform
+admin, the caller is an enrolled certificate workload, or the token is a
+delegated token minted for that env. A scope on the token alone never
+crosses an env boundary - `AuthContext::authorize_target_env` is the one
+predicate.
 
 ## 9. Testing Strategy
 

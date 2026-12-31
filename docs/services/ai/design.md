@@ -832,6 +832,17 @@ flowchart LR
 - An env with no provider row falls back to the platform (`sys/ops`) route
   only for platform-origin prompts; a tenant prompt with no tenant route is
   a 422 naming the env, never a silent platform charge.
+- **The platform `sys/ops` realm carries a default `infer` row so the
+  fleet's own runtime is the out-of-the-box provider for every tenant.**
+  AI boot ensures the row exists idempotently (tenant-context transaction
+  on the platform env): `provider = 'infer'`, `base_url =
+  https://infer.ops.sys.<domain>` derived from `SENTIN8_DOMAIN`,
+  `credential_ref = cert://in-fleet`, `region = 'global'`, `status =
+  'active'`. A tenant that registers its own `infer` row overrides it on
+  the next request; an env that registers nothing still resolves the
+  platform default, so `infer/<served-model>` works for every vertical
+  without per-env configuration. The boot seed never overwrites an
+  existing row (operator edits win).
 
 ### 4.6 Provider credentials resolve through Sentin8:Secrets
 
@@ -855,8 +866,16 @@ Four backend forms are accepted by `credential_from_ref`:
 |---|---|---|
 | `secrets://ai/<name>` | Sentin8:Secrets over the AI workload certificate | **Production - the only supported path** |
 | `service://ai/<name>` | alias of the above | Production |
+| `cert://<label>` | No bearer credential; the call authenticates by the `ai-proxy` client certificate (the in-fleet infer edge) | Production (in-fleet edge) |
 | `env://<name>` | `SENTIN8_AI_PROVIDER_KEY_<NAME>` in the AI **process** env | Dev bootstrap only |
 | `file://<path>` | a local file | Dev bootstrap only |
+
+The `cert://` form is the in-fleet runtime sentinel: `InferAdapter` calls
+present the `ai-proxy` workload certificate on the mTLS handshake, so no
+bearer exists to resolve. The resolver maps `cert://<label>` to an empty
+bearer **without the missing-secret warning**, and only for the `infer`
+provider - any other adapter that receives it still sends an empty bearer
+and fails closed at its provider.
 
 The secrets path is the only one that satisfies the platform's
 secret-reference rule (principles "secret references only"), because the
@@ -1731,7 +1750,33 @@ graph LR
     form is `secrets://ai/<name>`, decrypted per use over the AI workload
     certificate. A missing `sentin8:secrets:secret:read` grant is a hard
     unconfigured state (422 naming the env), never a silent fallback to an
-    env var or a file.
+    env var or a file. The one exception is the in-fleet `cert://` sentinel,
+    which carries no bearer at all (the `ai-proxy` certificate is the
+    identity) and is valid only for the `infer` provider.
+17. **The in-fleet runtime is the default route.** AI boot ensures the
+    platform `sys/ops` `infer` row exists (`https://infer.ops.sys.<domain>`,
+    `cert://in-fleet`, `region = 'global'`), so every tenant resolves
+    `infer/<model>` with no per-env configuration; an existing row is never
+    overwritten by the seed.
+18. **The RLS subject is `holding_subject()`, never `claims.sub`.** Holder-scoped
+    policies (`ai.conversations` and its children, `ai.memories`) match
+    `owner_sub = sentin8_current_subject_id()`, and the handlers bind
+    `owner_sub` to `AuthContext::holding_subject()`. Under a delegated (BFF)
+    token `claims.sub` is the delegating service while `act.sub` is the real
+    user, so stamping the context from `claims.sub` makes the policy reject
+    the row the handler just wrote ("new row violates row-level security
+    policy for table conversations") - the defect the agent-driven journey
+    surfaced on a delegated operator token. Both sides now read the one
+    `holding_subject()` value; on a plain user token they are identical.
+
+
+**Cross-env tenancy (hardening §3.23.4).** A caller-supplied `target_env_id`
+(query param, `x-sentin8-target-env-id` header, or body `env_id`) is
+admitted only when it is the token's own env, the caller is a platform
+admin, the caller is an enrolled certificate workload, or the token is a
+delegated token minted for that env. A scope on the token alone never
+crosses an env boundary - `AuthContext::authorize_target_env` is the one
+predicate.
 
 ## 9. Testing Strategy
 

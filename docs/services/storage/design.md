@@ -229,6 +229,19 @@ move both emit `moved`.
 - **Path safety**: component-level traversal rejection pre-IO +
   canonicalize-deepest-existing + `starts_with(root)` containment -
   symlink escapes rejected.
+- **Large-object reads use the streaming transport, never the bounded
+  client.** `Sentin8HttpClient`'s mTLS variant carries a 10s TOTAL
+  request timeout (BOUNDED-OUTBOUND - a stalled outbound call must never
+  hang a boot path), and reqwest's client-level timeout covers the whole
+  body stream. A weight artifact is legitimately multi-GB: the 9 GB
+  reference model downloads in ~35s, so the bounded client aborts the
+  body and surfaces "error decoding response body". `StorageClient`
+  therefore holds TWO transports on the same workload identity - the
+  bounded `http` for control/metadata calls and `streaming_http`
+  (`build_mtls_streaming_client`, connect timeout only) for `get()`,
+  mirroring the Bus client's SSE pair. The server side is unchanged: the
+  upload cap (`SENTIN8_STORAGE_MAX_OBJECT_BYTES`, 16 GiB default, §8
+  invariant 10) already admits the artifact.
 - **Audit journaling**: lifecycle events carry the publisher token +
   subject; `audit_journal` exists but is unwired in this service.
 - **Graceful drain / TLS posture**: shell-owned (PQ provider, pool cap,
@@ -296,7 +309,8 @@ graph LR
    transaction on one connection.
 3. **Signed URLs are token-embedded** (not path-embedded), HMAC-tamper-
    proof, method-scoped, expiry-checked before IO, and verified with the
-   MAC's constant-time check; unsigned legacy tokens rejected.
+   MAC's constant-time check (`Hmac::verify_slice` - no hand-written byte
+   comparison); unsigned legacy tokens rejected.
 4. **Dedup semantics opt-in**: a dedup hit never verifies bytes - safe
    because keys are content-addressed by callers who opt in.
 5. **Public reads are image-only** (extension allowlist) - arbitrary
@@ -311,6 +325,20 @@ graph LR
    call-site stability).
 9. No `unsafe` code; the FS adapter is the only IO surface (adapter
    trait isolates future backends).
+10. **Object size is operator-capped, not unlimited.** The object
+    routes carry a body limit (`SENTIN8_STORAGE_MAX_OBJECT_BYTES`, 16 GiB
+    default) sized for a large instruction-model weight artifact; the
+    limit stays an env knob so an operator can raise or lower it per host
+    without a code change.
+
+
+**Cross-env tenancy (hardening §3.23.4).** A caller-supplied `target_env_id`
+(query param, `x-sentin8-target-env-id` header, or body `env_id`) is
+admitted only when it is the token's own env, the caller is a platform
+admin, the caller is an enrolled certificate workload, or the token is a
+delegated token minted for that env. A scope on the token alone never
+crosses an env boundary - `AuthContext::authorize_target_env` is the one
+predicate.
 
 ## 9. Testing Strategy
 

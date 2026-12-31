@@ -153,7 +153,7 @@ sequenceDiagram
         A-->>P: new access token
         P->>V: put session (updated tokens)
     end
-    opt platform admin + x-bff-target-env-id
+    opt access token + x-bff-target-env-id names another env
         P->>A: RFC 8693 delegate (cert-bound M2M, downscoped)
         A-->>P: delegated token (cached in Valkey)
     end
@@ -532,6 +532,13 @@ graph LR
 - **Hot caches**: scope whitelist (5-min TTL), delegated tokens (TTL =
   token expiry), JWKS/discovery inside the shared Auth SDK (5-min).
 
+### 7a. Clearing Auth's session cookie mirrors its attributes
+
+`clear_sentin8_auth_cookie` emits `__session=; Path=/; Domain=.{domain};
+HttpOnly; Secure; SameSite=Lax; Max-Age=0` - the exact attribute set Auth
+issues `__session` with (§3.22.1 / hardening §3.23.9), so every browser
+overwrites the cookie on sign-out.
+
 ## 8. Invariants, Insecure-Defaults Rejected, Unsafe Rationale
 
 1. **Tokens never reach the browser.** Sessions store encrypted token
@@ -559,7 +566,12 @@ graph LR
    from `env_id` under a context-first transaction.
 7. **Cookie scoping.** The session cookie domain is the app instance's
    domain (never the platform root), preventing cross-app replay;
-   non-conforming hosts get an exact-host cookie.
+   non-conforming hosts get an exact-host cookie. The cookie **path is
+   always `/`**: an empty `Path=` (which a `Path={domain_attr}` format
+   emits when the domain attribute is empty or `; Domain=...`) scopes
+   the cookie to the callback's `/auth` directory instead of the host,
+   so `/auth/session` answers while `/proxy/*` arrives without it and
+   returns 401. Domain is the only scoped attribute; path never narrows.
 8. **No `unsafe` code.** Encryption is AES-256-GCM via the shared crypto
    crate; key material comes from `SENTIN8_BFF_ENCRYPTION_KEY` - the service
    refuses to start when it is unset, shorter than 32 bytes, or the retired
@@ -582,6 +594,26 @@ graph LR
 12. **RLS on `bff.dcr_clients` is a current gap** (no ENABLE/FORCE policy in
     `init.sql`); access is single-role server-side only, and the platform's
     mandatory-RLS rule requires the policy to be added.
+13. **The proxy service segment resolves to one canonical identity.** The
+    `/proxy/{service}/...` segment is a client-supplied name: a bare platform
+    name (`secrets`), a vertical bare name (`ledger`), or the legacy dash form
+    (`sentin8-secrets`, `bank8-ledger`). The resolver canonicalises the
+    segment (`canonical_service_type`) BEFORE deriving identity candidates and
+    matches the registry on the canonical identity, so a dash-form platform
+    segment cannot double the prefix into `sentin8:sentin8:secrets` (which
+    matched no scope namespace and produced an EMPTY delegated scope).
+14. **Cross-env calls are delegated for every access token.** An `access`
+    token whose `env_id` claim differs from the request's `target_env_id`
+    (other than the system env) is exchanged for a cert-bound delegated
+    token minted for the target env (`act` = the session user, downscoped
+    to the target service). This is not reserved for platform admins: after
+    the operator-only scope boundary (auth §3.23.1) a tenant operator's
+    session token is system-env bound and no longer carries
+    `sentin8:sys:admin`, and the target service keys the tenant on the
+    token's env - so forwarding the system-env token unchanged makes every
+    tenant-env call answer 403. The Gateway's `may_act` membership check is
+    the authority: a user without org/env membership in the target env gets
+    403, never a fallback.
 
 ## 9. Testing Strategy
 

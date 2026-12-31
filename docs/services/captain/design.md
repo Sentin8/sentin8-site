@@ -187,6 +187,42 @@ the system of record, owned by sys, queried by sys.
 | BIN-4 | A missing key fails the instance's spawn with an error naming the service and the enroll fix |
 | BIN-5 | Upgrade re-reads the key; a new path lands on the next upgrade without a restart |
 
+**The platform label map is live catalog state, never a boot snapshot.**
+`SENTIN8_TLS_PLATFORM_LABELS` is *derived* from the catalog
+(`config::platform_labels`: one `label:service_type` pair per entry, the
+entry's `extra_env` `sentin8_subdomain` override when declared, the dash
+form of its service_type otherwise). It is re-derived whenever the live
+catalog changes (`merge-catalog` - what `vertical enroll` calls while the
+fleet runs) and stamped on **every** child at spawn
+(`config::current_platform_labels`), on both spawn branches. An entry
+merged after the captain booted therefore reaches its children, and any
+service's resolver answers the new label statically - no captain restart,
+no child restart. This is the same rule BIN-5 applies to binary paths,
+generalized: registration is the only writer of the fleet's shape, and a
+registration applied while the fleet runs must take effect without
+restarting the fleet.
+
+The map is an *optimization*, never a correctness gate: a label the map
+does not carry falls through to Sys's owner API (`GET
+/v1/resolve/hostname`, `sentin8-tls` `context.rs` step 3), so a child
+spawned before a merge still resolves the new label - one owner-API call
+instead of zero. The two halves are complementary: the closed
+core-platform table (`sentin8_config::core_platform_service_for_label`)
+keeps boot-order resolution database-free for the platform's own leaves,
+and the live refresh keeps the vertical labels warm.
+
+**The enrollment catalog overlay is registration state.** `merge-catalog`
+writes the merged entries to HASH `captain:catalog` (field =
+service_type) and boot merges that overlay over `default_catalog` before
+`AppState` is built - the overlay wins per service_type. Both supervisor
+replacement paths (`upgrade-self` and `captain restart`) otherwise lose a
+vertical enrolled while the fleet ran: the successor boots with the
+platform catalog only, the label map is derived without the vertical, and
+`captain start <service>` answers `service not in catalog` for a service
+that is still serving. The overlay closes that: enrollment survives every
+restart, so registration is restart-free end to end (enroll → durable
+catalog → live label map → per-spawn stamp).
+
 ### 2.1 Captain as a registered service (policy hot-reload plane)
 
 Captain is a **starter** (builds and boots before any service) but it is
@@ -436,6 +472,36 @@ inside one tick, after any in-flight upgrade's terminal phase lands. No
 operator action, no migration code: the registry is runtime state. The
 `sweep` log lines name the loser key it stopped for the audit trail.
 
+**Seam 7 - `start` on a running instance is a refusal, and a bind
+failure never unregisters a live holder.** `POST
+/v1/captain/services/{key}` with `action: "start"` on an instance whose
+row still points at a live pid spawned a SECOND process on the same
+port. The duplicate died `Address already in use` inside
+`STARTUP_FAIL_WINDOW_S`, and `reap_and_classify` then read its row by
+pid - but the registry key is `{ip}:{port}`, so the duplicate's row IS
+the healthy instance's row, and the classifier DELETED it. The healthy
+process kept serving untracked while the captain forgot it, and a
+singleton (acme) silently forked (observed live 2026-12-29 while
+re-deploying the TLS resolver fix). Two guards, both at the point of
+decision:
+
+1. `service_action` "start" refuses 409 when `pid_alive(inst.pid)` and
+   names `restart` / `stop` instead of spawning a duplicate.
+2. `reap_and_classify` consults the port's CURRENT holder
+   (`pid_on_port`) before touching a row. A different live pid on the
+   port means the row belongs to that holder: it is re-seated on the
+   live pid (Active, alert cleared) and the collision is logged.
+3. The same invariant is the singleton's: `default_catalog` pins acme
+   `singleton: true`, and the placement gate refuses a second instance
+   of a singleton on any machine (`placement_admits`).
+
+| Invariant | Statement |
+|---|---|
+| DUP-7 | `start` on an instance whose pid is alive is a 409; the verbs are `restart` or `stop` |
+| DUP-8 | `reap_and_classify` retires a row only when the dead child IS the port's current holder; a live holder keeps (and adopts) its row |
+| DUP-9 | `reap_and_classify` adopts a live holder ONLY when that process's binary is the row's expected service binary (`expected_binary_for` + `is_expected_binary`); a foreign holder is a collision, logged and left to the terminal `BindFailed` path - never aliased onto a healthy process of another service (PORTRESERVE-1/BINDSEAT-1: a lost NX handed four real8 upgrades the same port and the alias then let four rows claim the live floorplan pid) |
+| DUP-10 | `scaler::reserve_free_port` decodes the `SET ... NX EX` reply as `Option<String>` (`Some("OK")` won, `None` lost); typing the reply as the unit type makes nil decode as success and the reservation never blocks |
+
 ### 5.10.2b Self-heal must probe the PORT, not just the row
 
 **The defect** (verified live 2026-10-17, the 25-second kill-respawn
@@ -592,6 +658,62 @@ sequenceDiagram
     AC-->>SVC: cert lands
     MON->>SVC: probe 2xx → Active
 ```
+
+### 5.10.5 Registry freshness keep-alive (the consumers' 30s gate)
+
+Every consumer of the `captain:svc:*` registry drops an instance whose
+`last_health_check` is `>= 30s` old: `sentin8-proxy`'s `backend_registry`
+(`HEALTH_FRESHNESS_S`, 30) and the SDK's service discovery (same constant).
+That gate is a consumer invariant, not a captain one - so the producer has to
+keep the registry inside it.
+
+The monitor sweep is SEQUENTIAL, and a single unresponsive probe costs
+`HEALTH_TIMEOUT_MS` (15000) x its retry-once - up to 30s. One bad instance
+therefore aged every other row past the gate: the proxy saw **zero** Active
+instances for the service and refused every connection (`no Active instances
+for service - closing connection`). Measured live 2026-12-29: tick span ~34s
+against the 30s gate, with the worst case sustained while one service waited
+on its own on-demand TLS leaf - the cert fetch rides the same proxy, so the
+outage sustained itself (a fresh tenant's `chain8-node` leaf could never mint).
+
+- **Fix (producer side)**: a `health_heartbeat_s` task (env
+  `SENTIN8_CAPTAIN_HEALTH_HEARTBEAT_S`, default 5, well inside 30) re-stamps
+  the rows the monitor has ALREADY confirmed healthy in the current state.
+  The sweep keeps its own cadence and still owns every status change; the
+  heartbeat only keeps the freshness anchor from aging while a sweep runs.
+- **Scope**: only `Active`, live-pid, already-stamped rows are candidates
+  (`monitor::heartbeat_eligible`, pure seam). `Starting`, `Stopped`, `Killed`,
+  `BindFailed` and a drained `Inactive` keep their own stamp and age out of
+  the consumers' view exactly as before - a keep-alive must never keep a
+  non-serving row in the load balancer.
+- **Never resurrects**: `store::refresh_last_health_check` re-reads the row
+  before writing and returns without writing when the row vanished or its
+  status is no longer `Active` (a stop / upgrade / give-up under the caller).
+- **Silent write**: the stamp rides `upsert_metrics` (no `captain:changed`
+  publish) for the same reason the per-tick metrics write does - a publish
+  per instance per heartbeat is the ~20 msg/s fanout the registry design
+  rejects.
+- **Tests**: `tests/integration.rs::heartbeat_candidates_are_confirmed_active_rows_only`
+  pins the candidate seam; `tests/live.rs::freshness_heartbeat_stamps_active_rows_only`
+  and `..::freshness_heartbeat_never_revives_a_removed_row` exercise the pass
+  against a real registry; the defaults test pins the interval inside the
+  freshness gate.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant HB as freshness heartbeat (5s)
+    participant REG as captain:svc:* (Valkey)
+    participant PX as sentin8:proxy backend_registry
+    participant MON as monitor sweep (sequential)
+    MON->>REG: probe A -> 15s timeout -> 15s retry (one bad instance)
+    HB->>REG: re-stamp every confirmed Active row (fresh < 30s)
+    PX->>REG: read backend lists
+    Note over PX: rows stay fresh -> 0 "no Active instances" gaps
+    MON->>REG: sweep finishes, stamp + metrics as before
+```
+
+---
 
 ---
 

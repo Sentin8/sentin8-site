@@ -119,6 +119,10 @@ Event family `storage`; publisher identity = the caller's JWT.
 8. **Shield (step 5) is the only access gate** on tenant routes; signed and public routes are bearer-free by contract.
 9. **Production fails fast without a signing key** (`SENTIN8_STORAGE_SIGNING_KEY` required at boot in production; the ephemeral fallback deliberately invalidates URLs on restart).
 10. **No `unsafe` code**; the FS adapter is the only IO surface.
+11. **A single object fits a model weight artifact by default** - the upload
+    body cap is 16 GiB out of the box and operator-tunable
+    (`SENTIN8_STORAGE_MAX_OBJECT_BYTES`); non-object routes stay at the small
+    default so a stray oversized request elsewhere is still rejected fast.
 
 ## 6. Target-User Roles & Use Cases
 

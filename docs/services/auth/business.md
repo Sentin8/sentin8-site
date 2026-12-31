@@ -84,7 +84,7 @@ mint tokens or publish signing keys. The business value it delivers:
 | Sign-in | Password sign-in with anti-enumeration protection (uniform login failure; dummy bcrypt compare on unknown accounts) |
 | Identifier-first sign-in | The hosted sign-in asks for the email first, then shows the right credential step for that account: password, passkey, or MFA expectation. Unknown emails get the same experience shape so the flow never tells probers more than sign-up already does, and the same abuse limits throttle it |
 | Branded login page | Tenant-branded pages; a server-rendered HTML login additionally serves automated clients (conformance browsers, CI) |
-| Sessions | Server-verified sessions with expiry; sign-out and admin termination; every revocation pushes immediate invalidation events |
+| Sessions | Server-verified sessions with expiry; sign-out and admin termination; every revocation pushes immediate invalidation events. The browser session cookie is `HttpOnly; Secure; SameSite=Lax`, and a cookie-authenticated change must present a CSRF header whose value is derived from the session - the session credential itself is never returned in a response body and never doubles as the CSRF value |
 | Password reset | Self-service reset tokens with expiry and one-time use |
 | MFA (TOTP) | Enrollment, verify, disable; secrets encrypted at rest; a TOTP user's sign-in session stays "pending MFA" (usable for nothing else) until their authenticator code activates it - the second factor gates every session-authenticated action, including device approval |
 | Passkeys | WebAuthn enrollment + verification (passwordless login). A user with an active passkey can sign in with the passkey alone - the account's credential step offers it directly |
@@ -186,7 +186,8 @@ certs/Auth-local identity, DB, Valkey, and the owner-API seeds only).
 7. **Actor tokens are time-boxed (≤ 3600s) and fully audited**; revocable
    by jti.
 8. **Signing keys are encrypted at rest**; a wrong/rotated master key
-   refuses boot.
+   refuses boot, and no signing or sealing path has a dev-key or
+   hardcoded-key fallback.
 9. No `unsafe` code in the service.
 10. **Session/grant/admin tenant resolution happens inside one
     transaction** (RLS context is transaction-local).
@@ -203,6 +204,11 @@ certs/Auth-local identity, DB, Valkey, and the owner-API seeds only).
     key** - replayed or cross-client proofs are rejected.
 16. **Client registration secrets appear exactly once** (at registration
     time) and are never echoed back by reads or logged.
+17. **The operator chain owns every service-admin scope** - the
+    platform-admin marker (`sentin8:sys:admin`) inherits each
+    runtime-registered service-admin role (nested by `vertical enroll`
+    into the SYSTEM realm), while tenant roles never carry an operator
+    marker or fleet-operator scope.
 
 ## 6. Target-User Roles & Use Cases
 

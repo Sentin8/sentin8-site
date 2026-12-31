@@ -118,6 +118,7 @@ one durable message record. The business value it delivers:
 8. **Read receipts commit with the read** (outbox-first - exactly once with the domain change).
 9. **Credential material is zeroize-on-drop** via the shared secrets crate; never in responses or logs.
 10. **No `unsafe` code.**
+11. **A tenant-configured provider target is egress-guarded** - a tenant's SMTP relay `gateway_url` must be `https` and cannot reach interior addresses; a tenant-configured region is a plain label, never a host.
 
 ## 6. Target-User Roles & Use Cases
 

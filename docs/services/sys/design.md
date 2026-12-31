@@ -31,7 +31,9 @@ tables, and the sys→Flow delegation edge does not exist.
   `vertical_admin_scopes` (created by `vertical enroll`, read by sys
   provisioning).
 - **Does NOT own**: identity (auth issues/verifies), roles/groups
-  (auth's membership API is the writer), MemBus transport (Valkey), and
+  (auth's membership API is the writer and the reader - sys holds no grants
+  on auth's tables; org/env teardown of the access model calls auth's
+  `provision.teardown` owner endpoint, hardening §3.22.8), MemBus transport (Valkey), and
   vertical domain records (runtime-registered). Sentin8:Flow is NOT a
   sys dependency - no sys lifecycle rides a workflow engine (a
   fundamental service's org/env lifecycle is synchronous by design).
@@ -416,10 +418,10 @@ or expose registered routes as executable plans.
 | **Lifecycle** | `POST/GET /v1/o`, `GET/PUT/DELETE /v1/org/{id}`, `POST /v1/org/{id}/archive`; `POST/GET /v1/e`, `GET/PUT/DELETE /v1/env/{env_id}`, `POST …/archive` | `sys:org:admin` / `sys:env:admin` / `sys:read` (+ `authorize_org`). |
 | **Enablement** | `GET/PUT /v1/env/{env_id}/services` | `sys:services:admin` (emits `service:updated`). |
 | **Applications** | CRUD under `/v1/env/{env_id}/applications`, bindings `/bindings`, custom domain | `sys:app:admin` / `sys:read`. |
-| **Memberships** | `GET/DELETE /v1/org/{org_id}/memberships` | `sys:read` / `sys:memberships:admin`. |
+| **Memberships** | `GET/DELETE /v1/org/{org_id}/memberships` | `sys:read` / `sys:memberships:admin`. Both resolve through auth's owner API (`/v1/admin/provision/org_memberships` and `membership_remove`) - sys holds no grants on auth tables and its role's search_path excludes the `auth` schema (hardening §3.22.8). |
 | **Invitations** | list/create/accept/revoke under `/v1/org/{org_id}/invitations…` | `sys:memberships:admin`. |
 | **Branding** | org base, env override, app override (`/v1/env/{env_id}/applications/{app_id}/branding`), `/merged[?app_id=]` | `sys:read` / `sys:org:admin` / `sys:env:admin`. The app scope keys on the OAuth `client_id` that `sys.app_instances.oauth_client_id` records; Dash edits all three scopes through this API. |
-| **Resolver (BFF/TLS)** | `/v1/resolve/hostname`, `/v1/app-instance/scopes`, `/v1/app-instance/auth-mode`, `/v1/env/{id}/auth-domain`, `/v1/env/{id}/app-custom-domain`. An app instance resolves by its stored address OR by the address its org's current domain implies (`{app}.{env}.{org_domain}`, `default` addresses only); an `org` domain change reaches requesters before the stored row is repaired. `resolve/hostname` also answers the hostname's declared certificate **exposure** (`internal`/`external`) from the boot-loaded `tls:exposure` map, so the TLS resolver gates a cached platform-CA leaf without a second lookup (sentin8-tls README §6.5). | `sys:instances:read`. |
+| **Resolver (BFF/TLS)** | `/v1/resolve/hostname`, `/v1/app-instance/scopes`, `/v1/app-instance/auth-mode`, `/v1/env/{id}/auth-domain`, `/v1/env/{id}/app-custom-domain`. An app instance resolves by its stored address OR by the address its org's current domain implies (`{app}.{env}.{org_domain}`, `default` addresses only); an `org` domain change reaches requesters before the stored row is repaired. `resolve/hostname` also answers the hostname's declared certificate **exposure** (`internal`/`external`) from the boot-loaded `tls:exposure` map collapsed through the force-internal override (`Exposure::effective`), so the TLS resolver gates a cached platform-CA leaf without a second lookup and agrees with the issuer (sentin8-tls README §6.5). An app-instance hostname reports the `bff.` form's fronting service (`sentin8:bff`) - the routing decision and the issuance entitlement compare the same value. | `sys:instances:read`. |
 | **Bootstrap** | `GET /v1/bootstrap` | `sys:read`. |
 | **Catalog** | `GET /v1/scopes/catalog`, `GET /v1/verticals/services` | open / `sys:read`. |
 | **Audit** | `GET /v1/audit` (`audit:read`; non-admins forced to own env; keyset pagination `after_ts`/`after_id` over `limit`/`offset`), `POST /v1/audit` (`audit:write`, **M2M-only**; `service` = DCR client_id). |
@@ -658,6 +660,21 @@ graph LR
    members to every org.
 10. No `unsafe` code; outbound calls ride the platform CA + DCR
     cert-bound identities (static tokens are dev-bootstrap only).
+11. **Tenant provisioning never offers an operator-only role**
+    (hardening §3.23.1): `platform_admin_roles` and `tenant_vertical_roles`
+    filter the role catalog against `OPERATOR_ONLY_ROLES` /
+    `OPERATOR_ONLY_SCOPES` (sys, captain, proxy, web, cli, delegate and the
+    platform policy-admin scopes) before nesting it under
+    `sentin8:org:owner`, `sentin8:org:admin` or `sentin8:env:admin`.
+12. **Every org-owned mutation/deletion performs the org check**
+    (hardening §3.23.3): `delete_org` calls `authorize_org` like its
+    siblings, and `revoke_invitation` resolves the invitation's org under
+    the SYSTEM context and calls `authorize_org` - the scope alone is a
+    tenant-wide grant every org owner holds.
+13. **Cross-tenant metadata lookups are M2M-only** (hardening §3.23.5):
+    `auth-domain`, `app-custom-domain`, `app-instance/scopes`,
+    `app-instance/auth-mode` and `resolve/hostname` refuse a user token
+    unless it is a platform admin, matching `get_tenant_snapshot`.
 
 ## 9. Testing Strategy
 

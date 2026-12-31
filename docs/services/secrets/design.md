@@ -247,12 +247,16 @@ previous_version}`), `:disabled` (`{secret_id, name}`) - values never.
     its identity (workload name, `service_type`, or the dash/underscore form
     of that type) is an element of the row's `consumers` array; otherwise
     403, even with `sentin8:secrets:secret:read`. An empty list admits no
-    workload. The read-audit row records the caller's real service identity
-    (`reader_service`), not the constant `sentin8:secrets`. The human reveal
-    path (bearer + `secret:admin`) is not consumer-bound; it is audited.
-  - **Bearer**: user and delegated callers keep their JWT; the token's
-    `env_id` claim selects the env and its live roles/scopes drive the
-    evaluation.
+    workload. The binding applies to BOTH resolve paths: the certificate
+    path (the registry record's identity) and the bearer path, where the
+    identity is the verified M2M token's `service_type` / `sub`. The read-audit
+    row records the caller's real service identity (`reader_service`), not
+    the constant `sentin8:secrets`. The human reveal path (bearer +
+    `secret:admin`) is not consumer-bound; it is audited.
+  - **Bearer**: only an M2M token may call `POST /v1/secrets/resolve`; a
+    user or delegated token is refused 403 and reveals a secret through the
+    audited admin reveal route (`/v1/admin/secrets/{name}/reveal` or
+    `GET /v1/secrets/{name}/reveal`, both `secret:admin`).
 
   A request presenting neither credential is a 401. The workload map is loaded
   at boot (fail-open with a warning when Valkey is unreachable: the bearer path
@@ -347,6 +351,15 @@ graph LR
     resolves a secret only when its identity is in `secrets.secrets.consumers`;
     an empty list admits no workload. `PUT`/admin form carry consumers; the
     read audit records the real reader service.
+
+
+**Cross-env tenancy (hardening §3.23.4).** A caller-supplied `target_env_id`
+(query param, `x-sentin8-target-env-id` header, or body `env_id`) is
+admitted only when it is the token's own env, the caller is a platform
+admin, the caller is an enrolled certificate workload, or the token is a
+delegated token minted for that env. A scope on the token alone never
+crosses an env boundary - `AuthContext::authorize_target_env` is the one
+predicate.
 
 ## 9. Testing Strategy
 

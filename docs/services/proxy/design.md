@@ -224,6 +224,14 @@ app_instances` reads) is deleted rather than worked around. Tenant SNIs
 existing `sentin8-proxy-tls` workload) on cache miss - the sanctioned
 D7 owner-API path, same as every service's embedded sentin8-tls resolver.
 
+The static path covers only labels the map or the CLOSED core-platform
+table answers (`sentin8_config::core_platform_service_for_label`, the
+shared leaf table - one source of truth with `sentin8-tls`, no local
+copy). A label outside both is not fabricated into an identity: the SNI
+falls through to the owner-API deduction below, which is how a vertical
+enrolled after the proxy started is routable with no proxy restart. The
+map is a cache; the owner API is the truth.
+
 ```mermaid
 stateDiagram-v2
     direction LR

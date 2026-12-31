@@ -89,6 +89,7 @@ The CLI owns **no tables of its own**; it is the provisioning WRITER for:
 | Platform roles/schemas/grants | `platform.sql` (bootstrap, DO-block guarded) | converges (re-run safe) |
 | Vertical databases + schemas + RLS | `vertical init` from per-repo `sql/` | converge-on-apply |
 | `sentin8_vertical_services` + friends | `vertical enroll` | upsert per (vertical, service) |
+| SYSTEM-realm service-admin roles + operator-chain nesting | `vertical enroll` | role upsert + nesting edge, idempotent |
 | `cron.schedules` | `vertical enroll -section=schedules` | upsert idempotent (SDD §2.4) |
 | Valkey `captain:*` catalog keys | `vertical enroll` | upsert |
 | Operator device tokens | local credential store (user-scoped) | rotate on refresh |
@@ -266,6 +267,50 @@ flowchart TD
   `cli-producer` / `cli-delegator` / `sentin8-cli-tls`, so the CLI's
   workloads provision in the same pass. e2e fixtures seed nothing.
 
+### 4.2a operator-chain convergence - runtime service-admin roles
+
+Every service declares its admin scopes (`--print-registration
+--section=admin_scopes`); enroll records them in `sys.vertical_admin_scopes`.
+That registry is a NAME catalog only - the roles live in Sentin8:Auth's
+SYSTEM-env realm, and without the nesting edge below the platform operator
+(`sentin8:sys:admin`) never resolves a service-admin scope. The convergence
+closes that gap in the same enroll pass, per service:
+
+```mermaid
+flowchart TD
+    REG["sys.vertical_admin_scopes<br/>role -> scope rows"] --> GROUP["group by role<br/>(one permission set per role)"]
+    GROUP --> SKIP{"operator-chain role?<br/>sentin8:sys:admin | sentin8:org:sys:admin |<br/>sentin8:sys:policy:admin"}
+    SKIP -->|yes| KEEP["leave its own permissions<br/>untouched (marker preserved)"]
+    SKIP -->|no| UPSERT["upsert auth.roles(SYSTEM env)<br/>name = role, permissions = scopes"]
+    UPSERT --> NEST["insert auth.role_nesting<br/>sentin8:sys:admin -> role"]
+    KEEP --> EDGE{"nesting edge already present?"}
+    EDGE -->|no| NEST
+```
+
+- **Operator chain only.** The edge's parent is always the operator marker
+  role `sentin8:sys:admin` in the SYSTEM env realm. No tenant role
+  (`sentin8:org:owner`, `sentin8:org:admin`, `sentin8:env:admin`) ever gains
+  a service-admin scope from this pass - the operator-only boundary
+  (auth DESIGN §8 invariant 21) is unchanged.
+- **The marker role keeps its own permission set.** `sentin8:sys:admin` is
+  seeded with exactly `['sentin8:sys:admin']` (the `is_platform_admin`
+  marker); the pass never rewrites that role's permissions or the
+  `sentin8:sys:policy:admin` / `sentin8:org:sys:admin` seed sets. It only
+  adds nesting edges for the roles the registry names.
+- **The fleet-operator roles stay in the SYSTEM realm.** `sentin8:captain:admin`,
+  `sentin8:proxy:admin`, `sentin8:web:admin`, `sentin8:cli:admin` and
+  `sentin8:delegate` are created/nested only in the SYSTEM env realm; auth's
+  seed cleanup removes any tenant-realm copy, and this pass writes the same
+  target state.
+- **Idempotent + re-run safe.** A role upsert replaces its permission set
+  with the registry's union for that role name (`ON CONFLICT (env_id, name)`)
+  and the nesting insert is `ON CONFLICT DO NOTHING`, so `make enroll`
+  converges a drifted database and is a no-op on a converged one.
+- **Why enroll and not a service loop.** The CLI is the enrollment writer
+  (the same contract that writes `sys.vertical_admin_scopes` in the same
+  pass); auth owns the tables but exposes no enroll-time hook, and its
+  `init.sql` seed documents this exact enroll-owned edge.
+
 ### 4.3 per-key transport routing - instance ops reach the OWNING captain
 
 (Captain DESIGN §11.11 - the core appliance profile.) With two captains
@@ -318,6 +363,28 @@ namespace.
   action requires the signed-in operator. `db bootstrap` refuses to run
   on an initialized platform (the scout + table-presence guard also
   catches half-finished bootstraps).
+
+- **Everything the CLI dials derives from `SENTIN8_DOMAIN`.** The CLI is
+  an operator tool that may be pointed at any fleet, so its target
+  hosts are DERIVED, never stored as literals: `config::domain()` reads
+  `SENTIN8_DOMAIN` (via the SDK `Sentin8Config::from_env`, honouring the
+  TOML/env layer), and every service base URL is built as
+  `https://{subdomain}.ops.sys.{domain}` (auth `auth`, sys `sys`, func
+  `func`) or resolved from the runtime registry's `subdomain` column
+  (services, secrets). A `local.sentin8.dev` literal is a defect: it
+  silently sends a suite or a signed-in operator to a fleet that is not
+  the one in front of them.
+
+  Precedence is: an explicit base-URL override
+  (`SENTIN8_SENTIN8_AUTH_URL` / `SENTIN8_SENTIN8_FUNC_URL` /
+  `SENTIN8_SYS_URL`, or `config set <key> <value>`) then the derived
+  URL from `SENTIN8_DOMAIN` - the derived value is the DEFAULT, not a
+  fallback. An explicit override whose host is outside the configured
+  fleet domain is used as given (an operator may deliberately point at
+  one host), but the CLI never *supplies* a stale domain on its own:
+  the persisted `sentin8_auth_url` is only consulted when it lies
+  inside the configured fleet domain, so a config pin written by an
+  earlier domain switch cannot outrank `SENTIN8_DOMAIN`.
 - **SQL loading**: platform SQL is embedded (`include_str!`); service SQL
   is runtime-loaded from `--sql-dir` paths (the CLI binary stays
   decoupled from any service's schema).
@@ -439,6 +506,20 @@ namespace.
   stale-list class): `make enroll` derives its fragment list from the
   repos carrying `service-registration.json`, and any new service
   enrolls correctly regardless of sort position.
+- **The vertical substrate's GRANT loop runs AFTER the roles exist (the
+  ordering defect)**: `VERTICAL_SUBSTRATE_SQL` creates the vertical DB's
+  local Shield substrate and grants every `*_service` role `USAGE ON SCHEMA
+  sys` + `SELECT, INSERT, UPDATE ON sys.policy_sets` (the per-env template
+  seed the runtime performs fail-closed on its first request). Its grant loop
+  is a `pg_roles` scan, and the substrate was applied at the database step
+  BEFORE phase 1 creates the service roles - so on a FRESH bootstrap the loop
+  granted nobody: the chain8 roles had no `USAGE ON SCHEMA sys`, the Shield
+  template seed answered `permission denied for schema sys`, and a fresh
+  tenant's first read was denied "forbidden by policy". `enroll` (phase 1.7)
+  and `vertical init` both RE-APPLY the idempotent substrate after the roles
+  exist, so the grants converge on a fresh database and on one created before
+  this fix (observed live 2026-12-30: a chain8 re-enroll restored the four
+  roles' grants that had never landed).
 - **Role search_path is a VALUE check, never a row check (the inverted
   guard defect)**: enroll fills a fresh service role's `search_path`
   (`ALTER ROLE … SET search_path = {leaf}, {vertical}, public`) only when
@@ -490,6 +571,12 @@ command run; enrollment merges fragments in memory before upserting
 
 ## 8. Invariants
 
+**Cross-env calls present a delegated token (hardening §3.23.4).** For a
+tenant `--env`, `call` and `do` present a delegated token minted for that
+env by the `cli-delegator` workload certificate (the Delegation Gateway
+runs the `may_act` env-access check); the platform env keeps the stored
+user token. A plain user token from env A can never reach env B.
+
 1. `db bootstrap` is the only platform-SQL applier and refuses
    re-initialization.
 2. No destructive command exists in the shipped CLI (dev reset is the
@@ -499,11 +586,28 @@ command run; enrollment merges fragments in memory before upserting
 4. All enrollment upserts are idempotent - convergence on re-run.
 5. The operator token never leaves the local store; secrets flow
    by-reference.
+6. Every service URL derives from `SENTIN8_DOMAIN` - no compiled-in
+   domain literal and no stale persisted URL can outrank it.
+7. The persisted `sentin8_auth_url` is honoured only inside the
+   configured fleet domain; `~/sentin8/config` never pins a fleet.
+8. `do` never swallows `--env` into its field arguments. `fields` is
+   declared `allow_hyphen_values` so `--key value` passes through to the
+   service, which also lets clap consume a trailing `--env=<uuid>` into
+   `fields` - the command then silently targets the default env instead
+   of the tenant the operator named. The parser strips `--env=<uuid>` (or
+   `--env <uuid>`) from `fields` and uses it as the target before field
+   parsing; no registry-declared service command has an `env` argument,
+   so the reservation is unambiguous.
+9. Enrollment converges the operator chain: every runtime-registered
+   service-admin role is upserted into the SYSTEM env realm and nested
+   under `sentin8:sys:admin`; operator-chain roles keep their own
+   permission sets and no tenant role is nested with them.
 
 ## 9. Testing Strategy
 
 - Unit: enrollment fragment merging, schedule upsert SQL shapes,
-  transport resolution, bootstrap scout logic.
+  transport resolution, bootstrap scout logic, operator-chain role
+  grouping and nesting decision.
 - Integration (DB/Valkey-gated): bootstrap convergence on a fresh
   database; enroll upsert idempotency (run twice → same rows).
 - Deliberately NOT tested here: cloud provisioning modules, real device

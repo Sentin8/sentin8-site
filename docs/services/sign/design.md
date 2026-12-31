@@ -341,6 +341,15 @@ flowchart TD
 6. Every state transition emits its event in the same transaction.
 7. No `unsafe` code; signing keys/tokens never logged.
 
+
+**Cross-env tenancy (hardening §3.23.4).** A caller-supplied `target_env_id`
+(query param, `x-sentin8-target-env-id` header, or body `env_id`) is
+admitted only when it is the token's own env, the caller is a platform
+admin, the caller is an enrolled certificate workload, or the token is a
+delegated token minted for that env. A scope on the token alone never
+crosses an env boundary - `AuthContext::authorize_target_env` is the one
+predicate.
+
 ## 9. Testing Strategy
 
 ```mermaid

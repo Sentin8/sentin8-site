@@ -34,11 +34,11 @@ Sentin8:Command configures tenant environments, not fleets. The CLI is its first
 
 | Area | Existing contract | Missing for the command center |
 |---|---|---|
-| CLI routing | [`commands.rs`](../sentin8-cli/src/commands.rs) reads command metadata from the platform database and resolves service aliases by suffix. [`main.rs`](../sentin8-cli/src/main.rs) exposes `do` and `call`. | Authenticated discovery and fully qualified operation routing for all writes. |
-| Runtime registry | [Enrollment metadata](../sentin8-cli/src/vertical_registry.rs) describes CLI commands and service actions. [Sys routes](../sentin8-sys/src/server.rs) expose service discovery and a scope catalog. | Versioned capability metadata, tenant-aware operation visibility, and owner planning contracts. |
-| Tenant lifecycle | [Sys handlers](../sentin8-sys/src/handlers.rs) create orgs and environments synchronously, enable services, and configure branding. Create operations return conflicts on duplicate slugs. | Owner-issued proof of creation for a particular request; conflict alone is not replay evidence. |
-| Access | [Auth administration](../sentin8-auth/src/admin.rs) manages roles, groups, and memberships. [Policy APIs](../sentin8-auth/src/policy_docs.rs) support policy-set tests. | Effective-access and live owner verification contracts; a policy test alone does not verify an operation's feature gates or resource checks. |
-| Automation and approvals | [Flow manual decisions](../sentin8-flow/src/steps_generic.rs) wait for an external decision. [AI tool approvals](../sentin8-ai/src/conversation.rs) dispatch the approved call under approver authority. | Owner-enforced business separation of duties and separate plan-level change approval. Neither an AI approval nor a Flow wait substitutes for either. |
+| CLI routing | [`commands.rs`](https://github.com/Sentin8/sentin8-cli/blob/main/src/commands.rs) reads command metadata from the platform database and resolves service aliases by suffix. [`main.rs`](https://github.com/Sentin8/sentin8-cli/blob/main/src/main.rs) exposes `do` and `call`. | Authenticated discovery and fully qualified operation routing for all writes. |
+| Runtime registry | [Enrollment metadata](https://github.com/Sentin8/sentin8-cli/blob/main/src/vertical_registry.rs) describes CLI commands and service actions. [Sys routes](https://github.com/Sentin8/sentin8-sys/blob/main/src/server.rs) expose service discovery and a scope catalog. | Versioned capability metadata, tenant-aware operation visibility, and owner planning contracts. |
+| Tenant lifecycle | [Sys handlers](https://github.com/Sentin8/sentin8-sys/blob/main/src/handlers.rs) create orgs and environments synchronously, enable services, and configure branding. Create operations return conflicts on duplicate slugs. | Owner-issued proof of creation for a particular request; conflict alone is not replay evidence. |
+| Access | [Auth administration](https://github.com/Sentin8/sentin8-auth/blob/main/src/admin.rs) manages roles, groups, and memberships. [Policy APIs](https://github.com/Sentin8/sentin8-auth/blob/main/src/policy_docs.rs) support policy-set tests. | Effective-access and live owner verification contracts; a policy test alone does not verify an operation's feature gates or resource checks. |
+| Automation and approvals | [Flow manual decisions](https://github.com/Sentin8/sentin8-flow/blob/main/src/steps_generic.rs) wait for an external decision. [AI tool approvals](https://github.com/Sentin8/sentin8-ai/blob/main/src/conversation.rs) dispatch the approved call under approver authority. | Owner-enforced business separation of duties and separate plan-level change approval. Neither an AI approval nor a Flow wait substitutes for either. |
 
 ## 2. Runtime Architecture
 
@@ -257,6 +257,18 @@ Sentin8:Command stores the conversation profile, accepted blueprint, server-boun
 
 Each turn returns an explanation, a clarification, or a typed change to the current draft. Validate changes against the blueprint schema before recording a revision; compare the expected revision to prevent concurrent turns from overwriting each other. A failed or conflicting turn leaves the last accepted draft intact. Recheck current capabilities before preview. Accept only a sanitized projection of authorized read-only context before calling the model. This profile does not expose general agent tools or mutation, approval, or operation-run tools. An explicit preview freezes a plan independently of the conversation; later edits require a new preview and approval. Conversational assent cannot create a change decision or start an apply.
 
+- **A proposal without a `blueprint` is a clarification.** The structured
+  model reply carries `explanation` and `open_questions`; when it omits
+  `blueprint` the turn records the transcript and returns the explanation
+  without advancing the draft revision. A model that answers conversationally
+  never forces a schema failure and cannot corrupt the accepted draft. A
+  present-but-invalid blueprint is still a 422.
+- The structured-proposal instruction names the exact JSON object
+  (`explanation`, `open_questions`, `blueprint` = the EnvironmentBlueprint
+  copied from `draft_projection`), and the parser tolerates a markdown
+  ```json fence around the object - a small local instruct model otherwise
+  wraps JSON in a fence or echoes the request envelope.
+
 Sentin8:Command persists the draft transition in its own table after applying an expected revision and a proposed full blueprint
 envelope. The envelope repeats the bound target and includes previously accepted
 configuration. Before acceptance, validate the envelope, reject target changes
@@ -265,6 +277,78 @@ after all checks pass. Existing service settings can be replaced explicitly;
 missing keys are not removal instructions. This local check complements, but
 does not replace, server-side compare-and-set and authorization.
 
+### 4.5 Agent tool dispatch (the model-driven command path)
+
+The Command Center pipeline (chat -> validated blueprint draft -> immutable
+plan -> human decision -> run -> step execution -> verification) is also
+reachable by a **model** through the Sentin8:AI agent loop: the model chooses
+which step to call next, the gateway dispatches the registered action with the
+caller's own bearer, and Command re-authorizes every call exactly as it does
+for a human caller. This is the same surface the Dash panel's chat drives - one
+contract, two callers.
+
+```mermaid
+sequenceDiagram
+    participant M as Model (agent turn)
+    participant G as Sentin8:AI gateway
+    participant C as Sentin8:Command
+    participant S as Sentin8:Sys (owner)
+    M->>G: tool_call command_chat_turn
+    G->>C: POST /v1/environment-chats/{id}/turns (caller bearer)
+    C-->>G: explanation + blueprint draft revision
+    M->>G: tool_call command_plan
+    G->>C: POST /v1/environment-change-plans
+    C-->>G: plan id + digest + diff steps
+    M->>G: tool_call command_approve (operator-gated)
+    G->>C: POST /v1/environment-change-plans/{id}/decisions
+    C-->>G: plan state
+    M->>G: tool_call command_run_step
+    G->>C: POST /v1/environment-change-runs/{id}/steps/{position}/execute
+    C->>S: PUT /v1/env/{env}/services (owner write, idempotency-keyed)
+    C-->>G: step state + owner receipt
+    M->>G: tool_call command_verify
+    G->>C: POST /v1/environment-change-runs/{id}/verify
+    C-->>G: verified run state
+```
+
+Command registers the pipeline as `service_actions` (the registry the BFF
+action proxy and the AI `http_action` tool dispatch both resolve), with
+`platform_domain_key = "command"`:
+
+| action | method + endpoint | scope |
+|---|---|---|
+| `command.chat.create` | `POST /v1/environment-chats` | `sentin8:command:chat:write` |
+| `command.chat.turn` | `POST /v1/environment-chats/{id}/turns` | `sentin8:command:chat:write` |
+| `command.plan.create` | `POST /v1/environment-change-plans` | `sentin8:command:plan:write` |
+| `command.plan.decide` | `POST /v1/environment-change-plans/{id}/decisions` | `sentin8:command:plan:approve` |
+| `command.run.create` | `POST /v1/environment-change-runs` | `sentin8:command:run:write` |
+| `command.run.step` | `POST /v1/environment-change-runs/{id}/steps/{position}/execute` | `sentin8:command:run:write` |
+| `command.run.verify` | `POST /v1/environment-change-runs/{id}/verify` | `sentin8:command:run:read` |
+
+Rules and boundaries, not negotiable:
+
+- **The agent never escalates authority.** The gateway forwards the *caller's*
+  bearer verbatim and Command runs its normal `authorize()` (live Shield role
+  check) plus `holding_env()` on every call. A tool row's `required_scope` is a
+  pre-filter that hides a tool from a caller who lacks the scope; the owner
+  still decides.
+- **Irreversible steps stay human.** `command.plan.decide` is the one action
+  whose tool row sets `requires_confirmation = true` and `side_effect =
+  "irreversible"`, so a model's attempt to approve pauses for a human decision
+  (`ai.approvals`) instead of applying. Additionally Command itself refuses a
+  self-approval: the plan's `owner_sub` cannot post the approving decision
+  ("proposer cannot approve the plan"), which is why an assisted change is
+  approved by a second authorized operator.
+- **Path parameters travel as tool arguments.** `sys.service_actions` rows
+  carry `{id}`/`{position}` templates; the gateway runs `expand_endpoint` and
+  requires the model to supply them, surfacing a missing parameter as a
+  correctable error rather than a malformed URL.
+- **The pipeline is resumable.** Every action is idempotent under its own key
+  (`turn_id`, plan `digest`, `replay_key`, `X-Idempotency-Key`), so a retried
+  agent step cannot double-apply a change. `command_plan` on a digest that
+  already has a plan in the env reuses that plan instead of failing the unique
+  constraint (DESIGN.md §8 invariant 8).
+
 ## 5. Security & Tenant Isolation
 
 - Device sign-in authenticates the operator. The owner authorizes the exact target and resource with live Shield rules. Use supported environment-bound credentials and tenant context; reject missing or mismatched bindings. A scope is a pre-filter, not the authorization decision.
@@ -272,6 +356,7 @@ does not replace, server-side compare-and-set and authorization.
 - AI drafts may receive only an explicit sanitized intent and allowlisted schema/context. Model outputs and registry descriptions are untrusted. The planner rejects unknown operations, unsupported constraints, URLs, shell, SQL, and secret values; it never sends the model a write credential or an apply tool. A manual blueprint follows the same validation.
 - Change approval and a domain approval are independent. An owner implements separation of duties, including same-user denial across roles or sessions; a generic workflow decision or CLI confirmation cannot satisfy that rule on its own.
 - The `/v1/health` liveness response carries the canonical `service`, `status`, `version`, and `build` fields. `version` is the stamped binary identity, `build` is the raw build hash, and `active_connections` is emitted from the shared traffic gauge when available. Captain uses these fields for fleet version reporting and rolling-upgrade drain checks.
+- The database-free `sentin8-tls` HostContextResolver resolves hostnames through Sys `GET /v1/resolve/hostname` with the service's cert-bound `sentin8-command-tls` workload (`sentin8:sys:instances:read`). Every service declares this workload in its `m2m_grants` at enrollment; without it auth refuses the resolver's identity (401), the identity lookup fails closed with empty scopes, and every authorized request answers 403.
 
 ## 6. Failure Modes & Recovery
 
@@ -324,6 +409,8 @@ Replay keys are stable across attempts and bound to owner, target, and request d
 4. A journal decision or model output is never authority to bypass live owner checks. No unsupported operation appears verified.
 5. Every completed mutation has owner evidence. Every incomplete or unknown effect is visible and cannot be blindly retried.
 6. Every state-changing Command write lands an `audit_journal` row in the same transaction, written through `sentin8::audit::journal_insert`. The journal and outbox tables match the canonical SDK DDL, and the service declares the `command-audit` and `sentin8:command` M2M workloads so both background pushers are enrollable.
+7. The service declares the `sentin8-command-tls` M2M workload (`sentin8:sys:instances:read`) so the shell's database-free HostContextResolver can resolve hostnames on a cache miss; a service without that grant cannot authenticate its own resolver identity.
+8. A plan is content-addressed by `(digest, env_id)`: planning an unchanged draft returns the existing plan while it is still active (`planned`, `approved`, `applying`, `blocked`, `configured`) instead of failing the unique constraint, so a retried or agent-driven call is idempotent. A plan that reached a terminal state (`rejected`, `stale`, `cancelled`, `verified`) is never reused - the caller is told to amend the draft - so a completed plan can never be silently re-served as if it were pending.
 
 ## 9. Testing Strategy
 

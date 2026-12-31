@@ -333,6 +333,71 @@ services it operates (observed client-side over `/ws`).
 - **i18n / a11y**: English-only strings; semantics enabled for ARIA-driven
   automation and assistive tech.
 
+### 5.1 Persistent Command Center panel (AI chat on the right)
+
+Every environment-scoped shell page carries a **collapsible Command Center
+panel on the right edge**, so an operator can refine an environment by
+chatting with the fleet's own model without leaving the page they are on.
+Dash still holds nothing: the panel is a thin client over the Command Center
+chat contract (`/proxy/command/v1/environment-chats...`) and the same
+`DraftRecord` the dedicated page uses. Draft state, revisions, plans and
+approval live in Sentin8:Command.
+
+```mermaid
+graph LR
+    P["DashShell (Row)"] --> R["Left rail<br/>nav tree"]
+    P --> C["Expanded<br/>page content"]
+    P --> A{"Command Center panel<br/>right edge"}
+    A -->|"collapsed"| T["AI toggle button<br/>(rail chip + badge)"]
+    A -->|"open"| S["Chat surface<br/>transcript + input"]
+    S -->|"POST /proxy/command/v1/environment-chats/{id}/turns"| CMD["Sentin8:Command"]
+    CMD -->|"structured proposal"| AI["Sentin8:AI -> Sentin8:Infer"]
+```
+
+Behaviour:
+
+- **One conversation per (env, operator).** The panel resumes the last chat
+  for the target env from `localStorage` (`sentin8.command.panel.conversation_id`)
+  and creates one on first send (`POST /v1/environment-chats` with the env's
+  current blueprint projection). A conversation owned by someone else is
+  never resumed - the panel falls back to creating a fresh one.
+- **The model is discovered, not typed.** On open the panel asks
+  `GET /proxy/infer/v1/models` for the active chat model and uses it as
+  `infer/<id>`; a model-picker is shown only when the caller is entitled.
+  With no active model the panel renders the same honest message the specs
+  use (invariant 15 in the e2e contract): an operator artifact is missing,
+  not a UI error.
+- **Turns are revisioned.** Each send posts `expected_revision` + the
+  operator text and renders the returned `explanation`, `open_questions`
+  and the accepted revision badge. A 409 (stale revision) refreshes the
+  transcript instead of silently re-posting. A clarification (no blueprint)
+  renders the questions without moving the revision badge.
+- **Proposed changes never auto-apply.** The panel shows the diff/plan
+  affordance only; approving stays a separate explicit action on the
+  Command Center page (separation of duties: the proposer is not the
+  approver), and irreversible steps are never one click from the chat box.
+- **Panel is not a modal and not a route.** It is a `Row` sibling of the
+  page content inside `DashShell`, width-adjustable (min 300 / max 640, the
+  operator's chosen width persisted in `localStorage`), open by default on
+  the first visit, and carries `sentin8Test*` bridges (panel open state,
+  conversation id, width, send count) so the e2e suite can drive it through
+  the semantics DOM like every other surface.
+- **It is a real sidebar with two operator affordances.** A header button
+  collapses the panel to a slim right-edge rail (the same affordance
+  re-opens it); a **drag grip on the left border** resizes the panel live,
+  and the page content reflows to the remaining width. Both states persist
+  in `localStorage` (`sentin8.command.panel.open` / `.width`), so a
+  re-opened panel keeps the operator's chosen width. Default-open is
+  deliberate: an operator must be able to see the AI chat on the right
+  without discovering a hidden control first.
+- **The panel is present everywhere an environment is in scope** - every
+  `DashShell` with an `envId` (env home, settings, branding, and every
+  SDUI service page), and never on a platform-scoped shell (no env).
+- **Same client as the Command Center page**: the panel lives in
+  `lib/widgets/command_panel.dart` and reuses the existing
+  `services.command` client + the `AuthProvider` scoped-services
+  resolution; no new dependency, no direct backend address.
+
 ## 6. Failure Modes & Recovery
 
 ```mermaid
@@ -387,6 +452,10 @@ flowchart TD
    singleton access) and no use of the `http` package for BFF traffic (browser
    `fetch` guarantees cookie + CORS semantics).
 8. No unsafe/Dart-FFI usage; browser bindings via `package:web` only.
+9. The Command Center panel is presentational only: it never stores drafts,
+   never applies a proposed blueprint on its own, and never sends a plan
+   approval from the chat input. Every change goes through the Command
+   Center contract and the operator's explicit, separately-approved action.
 
 ## 9. Testing Strategy
 

@@ -82,6 +82,12 @@ material server-side; the package's client carries only the session.
    conditional imports.
 5. **Icons are code points** - Material Icons hex strings, never
    font-name lookups.
+6. **Async state writes are mounted-guarded** - a shared widget that awaits a
+   BFF call (`Sentin8SduiPage` loading a page definition) can be disposed while
+   the call is in flight, so every `setState` after an `await` is guarded by
+   `mounted`. Without the guard a release build throws a null check
+   (`_element!`) and an uncaught error escapes the catch block; the abandoned
+   route's exception would fail a strict console journey.
 
 ## 5. Testing Strategy
 

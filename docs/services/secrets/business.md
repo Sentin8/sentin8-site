@@ -44,7 +44,7 @@ everything else in the platform stores only a reference
 | Secret storage | Named secrets (`stripe/api_key` style) envelope-encrypted at rest (AES-256-GCM, `v2:` prefix, fresh nonce per seal) with key-version epochs |
 | CRUD | Create/upsert, list/get (metadata only), soft-disable (delete), name validation (charset, length, no traversal) |
 | Rotation | `rotate` bumps the version and retains the previous one until the prune window; the active pointer flips atomically |
-| Machine resolve | `POST /v1/secrets/resolve` (M2M, `secret:read`) - accepts `secrets://`, `sentin8-secrets://`, or bare name; value returned once, never logged |
+| Machine resolve | `POST /v1/secrets/resolve` (M2M only, `secret:read` + consumer binding) - accepts `secrets://`, `sentin8-secrets://`, or bare name; value returned once, never logged |
 | Human reveal | Admin `reveal` (`secret:admin`) - audited; surfaced in the admin UI history |
 | Reveal audit | Append-only, never-pruned `reads` table - reader subject, service, type (user/m2m) |
 | Version history | Append-only `versions` table per secret |
@@ -80,7 +80,7 @@ everything else in the platform stores only a reference
 
 | Capability | Business rule |
 |---|---|
-| M2M resolve | Shield `secret:read`; envelope opened, value wrapped in `SecretValue` (zeroize-on-drop), returned once |
+| M2M resolve | Shield `secret:read`, and the caller's service identity must be a declared consumer of the secret (certificate or M2M bearer); a user or delegated token is refused and uses the admin reveal route. Envelope opened, value wrapped in `SecretValue` (zeroize-on-drop), returned once |
 | Human reveal | Shield `secret:admin`; audited, visible in the admin history page |
 | Audit-before-response | The audit INSERT runs inside the same transaction as the value SELECT; audit failure → 500 - the value is never returned unaudited |
 | Audit trail | Append-only, never pruned; reader subject, service, type; LIMIT 100 listing per secret |

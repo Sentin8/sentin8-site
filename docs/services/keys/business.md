@@ -14,7 +14,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # Sentin8:Keys - Business Requirements & Functionality
 
-> Audience: product owners and business analysts. See [architecture](overview)
+> Audience: product owners and business analysts. See [architecture](/docs/reference/keys/overview)
 > and [detailed design](design).
 
 ## 1. Business Purpose

@@ -555,6 +555,18 @@ awaited, and executed on the same connection as the query that follows it;
 the context is transaction-local, so every query family opens one explicit
 transaction.
 
+**Modem targets are validated.** A modem row names a host target the worker
+opens: a serial `device_path` or a TCP `tcp_addr`. Both are validated at
+registration (`POST /v1/admin/modems` refuses 400) and again before every
+open, so a row written before the rule existed cannot bypass it. A serial
+path must be absolute, free of `.`/`..` components, and under the configured
+device root (`SENTIN8_SMS_DEVICE_ROOT`, `/dev` by default). A TCP address
+must be `host:port` with a numeric port, and every address it resolves to
+must be admitted by the platform egress policy (`address_allowed`: a
+non-interior address, or one the operator's `SENTIN8_EGRESS_ALLOW_CIDRS`
+names) - so a tenant admin cannot make the service dial an interior
+control-plane address.
+
 **Background workers.** The worker has no tenant context of its own and RLS
 is FORCE'd on every table. Cross-environment reads therefore go through
 owner-side `SECURITY DEFINER` helpers that return only identifiers and env
@@ -701,8 +713,20 @@ graph LR
 10. The PDU codec never accepts a malformed TPDU silently: decode returns an
     error and the worker records it on the modem and skips the message
     (`AT+CMGD` still runs so a corrupt SIM slot cannot block the queue).
+11. A modem host target is admitted before it is opened: a serial
+    `device_path` stays under `SENTIN8_SMS_DEVICE_ROOT`, and a TCP
+    `tcp_addr` resolves only to addresses the egress policy admits.
 
 No `unsafe` code is used; the crate sets `#![forbid(unsafe_code)]`.
+
+
+**Cross-env tenancy (hardening §3.23.4).** A caller-supplied `target_env_id`
+(query param, `x-sentin8-target-env-id` header, or body `env_id`) is
+admitted only when it is the token's own env, the caller is a platform
+admin, the caller is an enrolled certificate workload, or the token is a
+delegated token minted for that env. A scope on the token alone never
+crosses an env boundary - `AuthContext::authorize_target_env` is the one
+predicate.
 
 ## 9. Testing Strategy
 

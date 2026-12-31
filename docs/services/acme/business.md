@@ -22,6 +22,11 @@ business value it delivers:
   (X25519MLKEM768 / ML-DSA-65) is exclusive - certificates must come from a
   platform-controlled CA, not a public CA whose ecosystem lags the
   cipher-suite requirements.
+- **Internal identities are always post-quantum.** Every service hostname,
+  workload identity, and infrastructure link is served an ML-DSA-65-signed
+  certificate regardless of the transport mode; the browser-reached edge
+  keeps a verifiable ECDSA certificate because unmanaged browsers cannot
+  yet verify a post-quantum chain.
 - **Internal hostnames cannot be publicly signed.** `{service}.{env}.
   {org}.{tld}` domains, `.local` names, private IPs, and operator-declared dev
   domains are unsignable by
@@ -39,8 +44,8 @@ business value it delivers:
 
 | Area | Capabilities |
 |---|---|
-| Certificate authority | Two-tier CA hierarchy (Root 10-year, Intermediate 5-year); leaf certificates (90-day default); CA subjects named per PQ posture (`Sentin8 {Exclusive\|Hybrid\|Classical} Root/Intermediate CA`, intermediate with `OU=Sentin8:ACME`) so every mode's trust anchor is individually identifiable in trust stores and chain viewers |
-| TLS server certificates | ACME (RFC 8555) issuance for every platform domain - local domains (localhost, `.local`, private IPs, operator-declared `SENTIN8_ACME_LOCAL_DOMAINS` suffixes) signed directly at zero cost; the browser edge (names declared `external` at enrollment) relayed to an upstream public ACME provider - rejected outright when no upstream is configured |
+| Certificate authority | Two-tier CA hierarchy (Root 10-year, Intermediate 5-year); leaf certificates (90-day default); two families per plane - `pq` (SLH-DSA-SHA2-128s root, ML-DSA-65 intermediate + leaves) for every internal identity, `edge` (ECDSA) for browser-reached names - both always ensured; CA subjects named per family (`Sentin8 {Exclusive\|Hybrid\|Classical} Root/Intermediate CA`, intermediate with `OU=Sentin8:ACME`) so every trust anchor is individually identifiable in trust stores and chain viewers |
+| TLS server certificates | ACME (RFC 8555) issuance for every platform domain - local domains (localhost, `.local`, private IPs, operator-declared `SENTIN8_ACME_LOCAL_DOMAINS` suffixes) signed directly at zero cost; the browser edge (names declared `external` at enrollment) relayed to an upstream public ACME provider - rejected outright when no upstream is configured. Every internal leaf is post-quantum-signed regardless of transport mode; only browser-reached names use the verifiable classical chain |
 | mTLS client certificates | `POST /v1/client-cert` - RFC 8705 client certificates for M2M workloads (CN `m2m-{service_name}`, ClientAuth EKU) |
 | Trust anchor distribution | Root CA download endpoints; automatic install into OS + Chromium/NSS trust stores |
 | Certificate revocation | Admin revocation (metadata + event announcement) |
